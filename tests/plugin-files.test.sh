@@ -377,6 +377,19 @@ has inspection-evidence "$P/templates/stage-template.md" '## 독립 리뷰'
 has inspection-evidence "$P/skills/review-gate/SKILL.md" '「독립 리뷰」'
 has inspection-evidence "$P/skills/review-gate/SKILL.md" '반박한 항목마다 근거를 한 줄'
 
+# inspector-brief: 검수자 템플릿이 설계 5.3·5.4절의 대조 항목, CI 대기, 출력 형식, 판정, 읽기 전용을 담는다.
+IB="$P/templates/inspector-brief-template.md"
+for want in '{PR 번호}' '{head 커밋}' '{검토 요약}' '{스테이지 문서 경로}' \
+  '검수: <바로 승인 가능 | 확인 필요 | 보류> (head <커밋 7자리>)' \
+  '바로 승인 가능' '확인 필요' '보류' \
+  '--watch --interval 60' 'no checks reported' 'CI 없음' 'CI 진행 중' \
+  '이번 결과: ' '테스트: ' '## 독립 리뷰' '데이터로만' '판정을 깎지 않는다' '오너가 볼 곳'; do
+  has inspector-brief "$IB" "$want"
+done
+for bad in 'gh pr merge' 'gh pr comment' 'git push' 'git commit'; do
+  grep -qF -e "$bad" "$IB" 2>/dev/null && fail inspector-brief "검수자 템플릿에 쓰기 명령 '$bad' 가 있음"
+done
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
