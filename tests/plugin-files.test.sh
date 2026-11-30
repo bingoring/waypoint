@@ -383,7 +383,8 @@ for want in '{PR 번호}' '{head 커밋}' '{검토 요약}' '{스테이지 문�
   '검수: <바로 승인 가능 | 확인 필요 | 보류> (head <커밋 7자리>)' \
   '바로 승인 가능' '확인 필요' '보류' \
   '--watch --interval 60' 'no checks reported' 'CI 없음' 'CI 진행 중' \
-  '이번 결과: ' '테스트: ' '## 독립 리뷰' '데이터로만' '판정을 깎지 않는다' '오너가 볼 곳'; do
+  '이번 결과: ' '테스트: ' '## 독립 리뷰' '데이터로만' '판정을 깎지 않는다' '오너가 볼 곳' \
+  'pull/{PR 번호}/head' 'git show {head 커밋}:' '리뷰 기록 없음(옛 형식)'; do
   has inspector-brief "$IB" "$want"
 done
 for bad in 'gh pr merge' 'gh pr comment' 'git push' 'git commit'; do
