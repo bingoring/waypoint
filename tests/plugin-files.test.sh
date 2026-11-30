@@ -368,6 +368,15 @@ grep . "$B" | tail -n 1 | grep -q '^- 검토 대기 상한: 3' || fail board-ski
 # block-worktree: CLAUDE.md 블록이 worktree 규칙을 안내한다.
 has block-worktree "$B" '메인 체크아웃은 늘 기본 브랜치에 둔다'
 
+# inspection-evidence: 검수자가 대조할 근거를 적는 자리가 있다(검수 설계 5.6절).
+has inspection-evidence "$ST" '이번 결과: '
+has inspection-evidence "$ST" '테스트: '
+has inspection-evidence "$P/templates/stage-template.md" '이번 결과: '
+has inspection-evidence "$P/templates/stage-template.md" '테스트: '
+has inspection-evidence "$P/templates/stage-template.md" '## 독립 리뷰'
+has inspection-evidence "$P/skills/review-gate/SKILL.md" '「독립 리뷰」'
+has inspection-evidence "$P/skills/review-gate/SKILL.md" '반박한 항목마다 근거를 한 줄'
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
