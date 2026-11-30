@@ -390,6 +390,14 @@ for bad in 'gh pr merge' 'gh pr comment' 'git push' 'git commit'; do
   grep -qF -e "$bad" "$IB" 2>/dev/null && fail inspector-brief "검수자 템플릿에 쓰기 명령 '$bad' 가 있음"
 done
 
+# mediator-inspection: 중재자 스킬에 결과 검수 절차가 있다(검수 설계 5.1·5.5·5.7·5.8절).
+for want in '### 결과 검수' 'inspector-brief-template.md' 'run_in_background' 'sonnet' \
+  'waypoint 검수:' 'waypoint 검수 결과:' '검수 중' '지금 head 커밋' '🔍' \
+  '검수 회고:' '판정 때문에 STATUS를 바꾸지 않는다' '다음 오너 턴'; do
+  has mediator-inspection "$M" "$want"
+done
+has mediator-inspection README.md '검수'
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
