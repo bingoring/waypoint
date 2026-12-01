@@ -693,6 +693,27 @@ has auto-final-2 "$A" '끝으로 간다(멈춘 이유 `강제 멈춤`)'
 has auto-final-2 "$A" '머지 준비를 다시 보내지 않고 6번'
 gsec "$W" '## 서브에이전트로 시작된 작업' | grep -qF 'Markdown 밖의 파일' || fail auto-final-2 "worker 서브에이전트 절에 Markdown 밖 산출물의 흐름이 없음"
 
+# auto-ci: CI 표준 설계 5.10절 반영(운영 배포만 감지, CI 스테이지 세 종류와 PR 두 개, 기본 브랜치 검사 상태, 관문을 약하게 하는 변경).
+for want in '운영 배포만' '스테이징 배포만 머지에 붙은 레포는' 'CI 보강' 'CI 단계 올리기' '`scripts/check`' \
+  '기본 브랜치 검사 실패' '중간 PR' 'CI 표준 설계 5.2절'; do
+  has auto-ci "$A" "$want"
+done
+for want in '`waypoint:ci`(「언제 쓰는가」' '`waypoint:ci`(「PR 두 개」' '`waypoint:ci`(「기본 브랜치 검사 상태」' '`waypoint:ci`(「배포 트리거」'; do
+  has auto-ci "$A" "$want"
+done
+for want in 'continue-on-error' '.gitleaksignore' 'osv-scanner.toml' '`ci-ok`의 `needs`' '`scripts/check`에서 검사를 빼는' \
+  '# waypoint-ci:' 'ci-ok 없음' '`waypoint:ci`의 약속 2'; do
+  has auto-ci "$IB" "$want"
+done
+has auto-ci docs/superpowers/specs/2026-11-30-auto-mode-design.md 'CI 표준 설계 5.10절'
+# auto-ci-links: auto 스킬이 「`waypoint:ci`(「절」)」로 가리키는 절이 ci 스킬에 있다. ci 스킬(PR #9)이 아직 없으면 건너뛴다.
+if [ -f "$P/skills/ci/SKILL.md" ]; then
+  for sec in $(grep -o '`waypoint:ci`(「[^」]*」' "$A" | sed 's/.*(「//; s/」$//' | sort -u | tr ' ' '_'); do
+    sec=$(printf '%s' "$sec" | tr '_' ' ')
+    grep -qE "^#{2,4} $sec" "$P/skills/ci/SKILL.md" || fail auto-ci-links "waypoint:ci 에 「$sec」 절이 없음"
+  done
+fi
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
