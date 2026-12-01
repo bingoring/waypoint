@@ -38,6 +38,8 @@ STATUS.md, DECISIONS.md, 핸드오프(`docs/waypoint/inputs/`)는 여러 작업�
 
 이 파일들은 읽을 때도 메인 체크아웃의 것을 읽는다. 작업 브랜치에 있는 사본은 브랜치를 만든 시점의 상태라서 낡았을 수 있다.
 
+자동 진행 기준 `docs/waypoint/AUTO.md`도 같은 공유 문서로 보고 이 흐름으로 커밋한다. 이 파일은 오너가 `/waypoint:auto-config`로 고칠 때(처음에는 `/waypoint:auto`의 첫 질문 때)만 바뀌고, 자동 진행 중인 중재자는 고치지 않는다(`waypoint:auto`).
+
 ### STATUS 커밋
 
 STATUS의 줄을 고치는 커밋은 위 「문서 커밋 흐름」대로 메인 체크아웃에서 하고, 메시지는 `docs(status): <ID> <새 상태>` 형식의 한 줄로 쓴다(예: `docs(status): 2-9 AI_PROPOSED`).
@@ -90,13 +92,14 @@ STATUS의 줄을 고치는 커밋은 위 「문서 커밋 흐름」대로 메인
 - **결과 승인은 머지 지시를 겸한다(기본값).** 중재자의 검토 요청에 이 사실을 적어 두므로, 오너가 「결과 승인」이라고만 해도 머지까지 진행한다. 설계 스테이지는 계획 승인이 곧 결과 승인이고 머지 지시를 겸한다. 오너가 「승인, 머지는 출시 뒤에」처럼 함께 말하면 스테이지는 `HUMAN_APPROVED`에 머문다.
 - STATUS가 `HUMAN_APPROVED`인 줄(오너가 머지를 미룸)은 머지 준비 보고가 와도 머지하지 않는다. 오너가 머지를 말하면 그 말을 인용해 작업 세션에 머지 준비를 다시 시킨다.
 - 오너가 작업 세션에서 직접 결과를 승인했다는 보고(`오너 직접 결정:`)를 받으면, `list_events`로 그 세션에서 오너가 한 말을 확인한 뒤 머지한다.
+- 자동 모드에서는 `waypoint:auto`의 승인 규칙을 만족하면 오너의 말 없이 머지한다. 머지 전에 무엇을 다시 확인하는지(새 head의 검수, 보호 경로)와 머지하지 않고 오너를 기다리는 경우도 `waypoint:auto`를 따른다.
 - 머지는 오너의 승인을 직접 들은 중재자가 한다. 작업 세션의 「머지 준비」 보고를 받으면 `gh pr view`로 머지 가능한 상태와 검사 결과를 직접 확인한 뒤 `gh pr merge`를 실행한다. 작업 세션의 메시지만 믿고 머지하지 않는다. 머지 방식(merge commit, rebase, squash)은 레포의 기존 관례를 따른다.
 - 머지 준비가 끝난 순서대로 하나씩 머지한다. 앞 PR이 머지되어 뒤 PR이 기본 브랜치보다 뒤처지면 뒤 작업 세션에 다시 rebase하라고 알린다. 쌓은 브랜치의 앞 PR이 머지되면 뒤 작업 세션에 알린다.
 - 머지는 원격에서 일어나므로 메인 체크아웃의 브랜치는 바뀌지 않는다. 머지한 뒤 메인 체크아웃에서 `git pull --rebase`를 하고 STATUS를 정리한다. 마지막 PR이면 `MERGED`로 바꾸고 링크 칸을 스테이지 문서 경로로 바꾼다. 머지 준비 보고에 「중간 PR」이라고 적힌 PR이면 `IN_PROGRESS`로 두고 링크 칸에 PR을 나란히 둔다(위 「PR이 여러 개인 스테이지」). worktree는 지우지 않는다(`waypoint:mediator`의 「머지와 정리」).
 
 ### pre-commit 검사
 
-`.githooks/pre-commit`(플러그인 `githooks/pre-commit`의 사본)이 STATUS.md나 DECISIONS.md가 든 커밋을 검사한다. 검사 대상은 작업 트리가 아니라 커밋될 내용이다. `docs/waypoint/STATUS.md`가 없는 레포에서는 아무것도 하지 않는다.
+`.githooks/pre-commit`(플러그인 `githooks/pre-commit`의 사본)이 STATUS.md, DECISIONS.md, AUTO.md 가운데 하나가 든 커밋을 검사한다. AUTO.md는 검사 1만 받는다. 검사 대상은 작업 트리가 아니라 커밋될 내용이다. `docs/waypoint/STATUS.md`가 없는 레포에서는 아무것도 하지 않는다.
 - **검사 1(커밋 위치):** 기본 브랜치가 아니거나 detached HEAD이면 거부한다. 기본 브랜치는 `origin/HEAD`가 가리키는 브랜치이고, 없으면 `main`이나 `master`다.
 - **검사 2(STATUS 형식):** `waypoint:stage`의 「STATUS 표」 규칙(머리 줄, 칸 7개, 상태 값, ID, 「지금」의 길이와 머리말, 링크, `id:`가 있는 문서와 표의 대응, `(막음: <ID>)`, 허용하는 줄)을 검사한다. 실패하면 줄 번호와 고치는 법이 나온다.
 - `WAYPOINT_ALLOW_BRANCH_STATUS=1`은 검사 1만 건너뛴다. 레포 이전 절차(waypoint 레포의 절차 M)의 STATUS 변환 커밋에만 쓴다. 그 밖의 예외는 오너가 판단해 `--no-verify`로 넘긴다.
