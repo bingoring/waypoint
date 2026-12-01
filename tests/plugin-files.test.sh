@@ -254,6 +254,22 @@ has stage-dependency-links README.md '`<ID> 계획`'
 # 「앞 스테이지」는 core-rules의 원문과 stage의 연결 문장에만 남는다.
 hits=$(grep -rnF '앞 스테이지' "$P/skills" "$P/templates" README.md | grep -vF 'core-rules의 「앞 스테이지」')
 [ -z "$hits" ] || fail stage-dependency-links "「앞 스테이지」가 남아 있음: $hits"
+# stage-dependency-review: 독립 리뷰에서 고친 문장들(「시작 조건」 안의 어긋남, 리뷰 템플릿).
+has stage-dependency-review "$ST" '그 줄을 선행 스테이지로 두는 줄과 「기다림」에 그 ID의 `<ID> 계획`이 있는 줄을 막고'
+has stage-dependency-review "$ST" '같은 줄기나 본줄기의 `🔍` 줄이 이미 있는 3-x 줄은 막히지 않는다'
+grep -qF '그 줄기가 아닌 3-x 줄은 막히지 않는다' "$ST" && fail stage-dependency-review "대체 규칙과 어긋나는 「그 줄기가 아닌 3-x 줄은 막히지 않는다」가 남아 있음"
+has stage-dependency-review "$P/templates/review-stage-template.md" '이 리뷰 게이트를 기다리던 단계 3의 줄 가운데'
+grep -qF 'Operations phase로 넘어간다' "$P/templates/review-stage-template.md" && fail stage-dependency-review "review-stage-template에 「Operations phase로 넘어간다」가 남아 있음"
+# stage-dependency-auto: 자동 진행 모드 스킬(PR #8)이 들어오면 설계 5.7절대로 시작 조건과 줄기 규칙을 따르고,
+# 대기열에 올릴 때 「기다림」의 `<ID> 계획`을 지우지 않는다(설계 5.4절). 나중에 머지되는 쪽이 맞춘다.
+AU="$P/skills/auto/SKILL.md"
+if [ -f "$AU" ]; then
+  has stage-dependency-auto "$AU" '`waypoint:stage`의 「시작 조건」을 만족한다'
+  has stage-dependency-auto "$AU" '기존 줄기 가운데'
+  has stage-dependency-auto "$AU" '`<ID> 계획`'
+  grep -qF '그 스테이지 줄의 「기다림」을 `오너 할 일`로 바꿔' "$AU" \
+    && fail stage-dependency-auto "대기열에 올릴 때 「기다림」을 통째로 바꿔 \`<ID> 계획\`을 지움(\` · \`로 이어 써야 함)"
+fi
 # <<< stage-dependency <<<
 
 # worker-skill: 작업 세션 스킬에 3단계의 보고·질문·머지 준비 형식과 금지 규칙이 있다(설계 5.2·5.4·5.5·5.11절).
