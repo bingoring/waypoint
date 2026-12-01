@@ -209,12 +209,14 @@ git push -u origin feat/stage-dependency
 
 ```sh
 # stage-dependency-links: 다른 파일은 stage의 「시작 조건」을 가리키고 선행 스테이지 기준으로 말한다(설계 5.8절).
+# 이 자리에서는 $M 이 아직 mediator 경로가 아니므로(commit-msg 검사의 임시 파일) 따로 둔다.
+SDM="$P/skills/mediator/SKILL.md"
 has stage-dependency-links "$S0" '그 스테이지가 `waypoint:stage`의 「시작 조건」을 만족하는지 확인한다'
 for want in '`waypoint:stage`의 「시작 조건」을 만족하는 스테이지만 시작한다' '`waypoint:stage`의 「줄기 정하기」' \
   '이 줄을 선행 스테이지로 두는 줄' '선행 스테이지도 함께 적는다' '`waypoint:git`의 「선행 스테이지가 아직 머지되지 않았을 때」'; do
-  has stage-dependency-links "$M" "$want"
+  has stage-dependency-links "$SDM" "$want"
 done
-grep -qF '다음 스테이지를 시작할지' "$M" && fail stage-dependency-links "mediator에 「다음 스테이지를 시작할지」가 남아 있음"
+grep -qF '다음 스테이지를 시작할지' "$SDM" && fail stage-dependency-links "mediator에 「다음 스테이지를 시작할지」가 남아 있음"
 has stage-dependency-links "$G" '**선행 스테이지가 아직 머지되지 않았을 때:**'
 has stage-dependency-links "$P/templates/stage-template.md" '이 스테이지를 선행으로 두는 스테이지를 시작할 수 있다'
 has stage-dependency-links "$P/templates/stage-template.md" '선행 스테이지 문서'
@@ -317,12 +319,13 @@ Run: `gh pr view 8 --repo bingoring/waypoint --json state,mergedAt`
 - `plugin/skills/auto/SKILL.md` 「한 바퀴」 3번의 「앞 스테이지의 계획이 승인되었다(`waypoint:stage`의 「상태 생애주기」)」 → `\`waypoint:stage\`의 「시작 조건」을 만족한다`
 - 같은 파일 「새 스테이지」의 「기록」: 「(「줄기」는 해당 앱이나 영역)」 → `(「줄기」는 기존 줄기 가운데 그 스테이지가 기대는 앱이나 영역의 줄기다. 줄기를 쓰지 않는 레포에서는 비운다. 새 줄기는 만들지 않는다)`, 그리고 `새 스테이지가 다른 줄기에 있는, 계획이 아직 승인되지 않은 스테이지에 기대면 「기다림」에 \`<ID> 계획\`을 적는다(\`waypoint:stage\`의 「줄기를 넘는 의존」).`를 덧붙인다. 「줄기를 넘는 의존」은 굵은 머리라 `xref`가 받는다.
 - `plugin/templates/design-reviewer-brief-template.md`의 「앞 스테이지 문서」 → 「선행 스테이지 문서」(`stage-dependency-links`의 「앞 스테이지」 검사).
-- `stage-dependency-links`에 `has stage-dependency-links "$P/skills/auto/SKILL.md" '\`waypoint:stage\`의 「시작 조건」을 만족한다'`를 더한다.
+- 같은 auto 파일 「대기열에 올리는 방법」 1번의 「그 스테이지 줄의 「기다림」을 `오너 할 일`로 바꿔」 → 「기다림」에 `<ID> 계획`이 있으면 지우지 않고 ` · `로 이어 `오너 할 일 · <ID> 계획`으로 쓰고, 오너가 답하면 `오너 할 일`만 지운다(설계 5.4절 「시작될 때까지 지우지 않는다」. 독립 리뷰 I1).
+- 테스트의 `stage-dependency-auto`(auto 스킬이 있을 때만 도는 조건부 검사)가 위 변경을 확인한다.
 - 전체 검사를 돌리고 `feat(plugin): 자동 진행 모드가 줄기 기준 시작 조건을 따르게 함`으로 커밋한 뒤 `git push --force-with-lease -u origin feat/stage-dependency`.
 
 - [ ] **Step 2b: #8이 열려 있으면**
 
-auto 스킬은 고치지 않는다. PR 본문 「PR #8과의 관계」에 나중에 머지되는 쪽이 할 일을 적는다: 위 2a의 세 변경, 그리고 #8이 나중이면 rebase 뒤 `stage-dependency-links`의 「앞 스테이지」 검사가 auto 스킬과 `design-reviewer-brief-template.md`에서 실패하므로 그때 고친다는 것.
+auto 스킬은 고치지 않는다. PR 본문 「PR #8과의 관계」에 나중에 머지되는 쪽이 할 일을 적는다: 위 2a의 네 변경, 그리고 #8이 나중이면 rebase 뒤 `stage-dependency-links`(「앞 스테이지」)와 `stage-dependency-auto`가 실패하므로 그때 고친다는 것.
 
 - [ ] **Step 3: PR을 연다**
 
