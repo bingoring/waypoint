@@ -5,7 +5,7 @@
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT" || exit 1
 P=plugin
-SKILLS="start stage build-spec review-gate decisions git worker mediator"
+SKILLS="start stage build-spec review-gate decisions git worker mediator auto auto-config"
 GUARD='docs/waypoint/STATUS.md`가 있는 레포에서만 적용한다'
 fails=0
 
@@ -196,7 +196,7 @@ has core-rules-new "$CR" '스테이지 상태의 원본은 메인 체크아웃'
 has core-rules-new "$CR" '메인 체크아웃은 기본 브랜치에 둔다'
 grep -qF '`HUMAN_APPROVED` 없이는' "$CR" && fail core-rules-new "옛 HUMAN_APPROVED 규칙이 남아 있음"
 n=$(wc -l < "$CR" | tr -d ' ')
-[ "$n" -le 20 ] || fail core-rules-new "$n 줄 (20 초과: 2단계 19줄 + 3단계 한 줄)"
+[ "$n" -le 21 ] || fail core-rules-new "$n 줄 (21 초과: 2단계 19줄 + 3단계 한 줄 + 자동 모드 한 줄)"
 
 # start-new: start 스킬이 세션 시작 요약과 PR 상태 확인으로 시작하고, 옛 「PENDING인 가장 앞 스테이지」 절차가 없다.
 has start-new "$S0" '`gh pr view`'
@@ -562,6 +562,166 @@ has inspection-final-fixes "$IB" '줄이 있는데 그 첫 항목이 diff에 없
 has inspection-final-fixes "$IB" "application/vnd.github.raw"
 has inspection-final-fixes "$IB" '.github/workflows'
 grep -qF -e 'git fetch' "$IB" 2>/dev/null && fail inspection-final-fixes "검수자 템플릿에 git fetch 가 있음(메인 체크아웃에 쓴다)"
+
+# auto-templates: 자동 진행 기준·예산 템플릿(자동 모드 설계 5.2·5.3절).
+AT="$P/templates/AUTO.template.md"; AB="$P/templates/auto-budget.template.md"
+for want in '## 기획' '## 디자인' '## 콘텐츠' '## 아키텍처·인프라' '## 품질' '## 지출' \
+  '정하는 쪽' '맡김' '기본 | 높음 | 최상' '새 스테이지' '오너 대기' '늘 오너' '월 운영비 상한'; do
+  has auto-templates "$AT" "$want"
+done
+for want in '새 작업을 시작하지 않는 지점: 주간 80% · 5시간 90%' '추가 사용량: 쓰지 않는다' '동시 작업 수: 2' '모델: 작업 opus · 검수 sonnet · 리뷰어 opus'; do
+  has auto-templates "$AB" "$want"
+done
+grep -A3 '^## 지출' "$AT" 2>/dev/null | grep -qF '맡김' && fail auto-templates "지출 절에 맡김이 있음"
+
+# hook-version: pre-commit 훅이 작업 브랜치의 AUTO.md도 막으면서 버전 2가 되었다(자동 모드 설계 5.15절).
+grep -q '^# waypoint-hook-version: 2' "$P/githooks/pre-commit" || fail hook-version "pre-commit 훅 버전이 2가 아님"
+
+# auto-worker: 서브에이전트로 시작된 작업의 규칙(자동 모드 설계 5.6·5.15절).
+W="$P/skills/worker/SKILL.md"
+for want in '## 서브에이전트로 시작된 작업' '최종 메시지' '같은 서브에이전트' '<ID>-<짧은 설명>' '체크포인트'; do
+  has auto-worker "$W" "$want"
+done
+has auto-worker "$P/templates/worker-brief-template.md" '서브에이전트로 시작된 작업'
+has auto-worker "$ST" '기준 대조: '
+for want in '[자동] ' '[자동·맡김] ' '[자동·지출] ' '자동 생성: '; do
+  has auto-worker "$P/skills/decisions/SKILL.md" "$want"
+done
+# 실측(설계 9절): 바뀐 것 없이 끝나면 worktree가 지워지므로 보고 전에 커밋하고, 이어 받으면 위치부터 확인한다.
+gsec "$W" '## 서브에이전트로 시작된 작업' | grep -qF '커밋을 남긴' || fail auto-worker "보고 전에 커밋을 남기라는 문장이 없음"
+gsec "$W" '## 서브에이전트로 시작된 작업' | grep -qF 'git rev-parse --git-common-dir' || fail auto-worker "이어 받을 때 작업 위치 확인이 없음"
+
+# auto-review: 설계·콘텐츠 리뷰어와 자동 모드의 검수 대조 4(자동 모드 설계 5.6·5.15절).
+DR="$P/templates/design-reviewer-brief-template.md"
+for want in 'CRITICAL' 'HIGH' '정확성 기준과 검증 방법' '기준 대조' '데이터로만'; do has auto-review "$DR" "$want"; done
+has auto-review "$P/skills/review-gate/SKILL.md" '자동 모드에서는'
+has auto-review "$IB" '대조 4'
+has auto-review "$IB" 'AUTO.md'
+# 대조 4는 PR이 바꿀 수 있는 head가 아니라 기본 브랜치의 AUTO.md를 읽는다(공유 문서는 기본 브랜치가 원본).
+grep -F 'AUTO.md' "$IB" 2>/dev/null | grep -qF 'ref={기본 브랜치}' || fail auto-review "대조 4가 기본 브랜치의 AUTO.md를 읽지 않음"
+
+# auto-links: git·mediator가 자동 모드 예외를 담고 waypoint:auto를 가리킨다(자동 모드 설계 5.15절).
+G="$P/skills/git/SKILL.md"
+has auto-links "$G" 'docs/waypoint/AUTO.md'
+has auto-links "$G" '자동 모드에서는'
+has auto-links "$M" '`waypoint:auto`'
+has auto-links "$M" '자동 승인의 관문'
+gsec "$G" '### 중재자의 머지' | grep -qF '자동 모드에서는' || fail auto-links "git 「중재자의 머지」에 자동 모드 예외가 없음"
+gsec "$G" '### pre-commit 검사' | grep -qF 'AUTO.md' || fail auto-links "git 「pre-commit 검사」에 AUTO.md가 없음"
+gsec "$M" '### 결과 검수' | grep -qF '자동 승인의 관문' || fail auto-links "mediator 「결과 검수」에 자동 모드 예외가 없음"
+
+# auto-skill: 자동 진행 본체(자동 모드 설계 5.1~5.13·5.15절).
+A="$P/skills/auto/SKILL.md"
+for want in '## 시작' '## 처음 묻기' '## 한 바퀴' '## 작업 서브에이전트' '## 오너 대신 승인' '## 대기열' \
+  '## 새 스테이지' '## 기록' '## 예산과 멈춤' '## 복귀 보고' '## 상태 파일' \
+  'AUTO.template.md' 'auto-budget.template.md' '~/.claude/waypoint/auto.md' '.git/waypoint/auto-state.md' \
+  'get_usage' 'TaskStop' '95%' 'isolation: "worktree"' 'SendMessage' '전부 맡김' 'AskUserQuestion' \
+  '바로 승인 가능' 'pulls/<번호>/files' '.github/workflows' '.claude/' 'CLAUDE.md' '마이그레이션' \
+  '오너 할 일' '대기열이 5건' '두 번' '2-<n>' '⚠️' '3개' 'design-reviewer-brief-template.md' \
+  '머지가 곧 배포' '새 head' '자동 승인 (head' '멈춤' '검토 대기 상한' '레포마다'; do
+  has auto-skill "$A" "$want"
+done
+# 영역 감지 근거와 수준 설명 표
+for want in '화면 코드' '콘텐츠 디렉터리' '서버·배포 설정' '| 기본 |' '| 높음 |' '| 최상 |'; do has auto-skill "$A" "$want"; done
+head -n 4 "$A" 2>/dev/null | grep -F 'description:' | grep -F '/waypoint:auto' | grep -qF '멈춤' || fail auto-skill "description에 /waypoint:auto와 멈춤이 없음"
+# 덮는 중재자 규칙을 한곳에 모은다(조언 8), 검수한 head만 머지한다(조언 5), 실측에 따른 worktree 확인과 깨우기(설계 9절).
+for want in '## 자동 모드에서 달라지는 중재자 규칙' '--match-head-commit' '{자동 모드}' 'worktreePath' 'git worktree list' \
+  'ScheduleWakeup' '/loop /waypoint:auto 이어서' 'stop: true' '서브에이전트로 시작된 작업' \
+  '- 상태: ' '- 시작: ' '- 시작 사용량: ' '- 새 스테이지 수: ' '## 작업' '## 횟수' '<ID> | <서브에이전트 id> | <단계>'; do
+  has auto-skill "$A" "$want"
+done
+has auto-skill "$A" '.git/info/exclude'
+grep -qF 'run_in_background' "$A" 2>/dev/null && fail auto-skill "auto 스킬이 Agent의 run_in_background에 기댐(실측: 인자가 없음)"
+
+# auto-config-skill: 기준·예산 보기와 고치기, 「맡김」 결정 고정(자동 모드 설계 5.1·5.10절).
+AC="$P/skills/auto-config/SKILL.md"
+for want in 'docs/waypoint/AUTO.md' '~/.claude/waypoint/auto.md' '[자동·맡김]' '[자동] ' '기준으로 고정' \
+  'AskUserQuestion' '기본 브랜치' '머지가 곧 배포'; do
+  has auto-config-skill "$AC" "$want"
+done
+head -n 4 "$AC" 2>/dev/null | grep -F 'description:' | grep -qF '/waypoint:auto-config' || fail auto-config-skill "description에 /waypoint:auto-config가 없음"
+# 지출 항목에는 맡김을 두지 않고, 자동 진행 중인 중재자가 아니라 오너의 말로만 고친다.
+has auto-config-skill "$AC" '지출'
+has auto-config-skill "$AC" '자동 머지: '
+
+# auto-core: core-rules와 README가 자동 모드를 안내한다.
+has auto-core "$P/core-rules.md" '`waypoint:auto`'
+has auto-core README.md '/waypoint:auto'
+has auto-core README.md '/waypoint:auto-config'
+has auto-core README.md '`waypoint:auto-config`'
+
+# auto-final: 최종 리뷰 지적 반영(C1~C3, I1~I9, 올려 매긴 Minor).
+# C1: 설계 경로는 Markdown만 바뀐 PR에만, CI가 있으면 통과, 새 head에서 다시 확인.
+for want in '바뀐 파일이 모두 Markdown(`*.md`)' 'CI가 있으면 검사가 통과' '설계 경로의 새 head'; do has auto-final "$A" "$want"; done
+# C2: 오너에게 직접 묻고, 시작과 머지 직전에 다시 감지한다.
+for want in '기본 브랜치 push가 배포' '자동 머지 켬: 머지가 곧 배포인 레포'; do has auto-final "$A" "$want"; done
+# C3: 모델별 주간 창도 보고, 추가 사용량은 맡길 수 없다.
+has auto-final "$A" '모델별 주간'
+has auto-final "$AB" '「추가 사용량」은 맡길 수 없다'
+has auto-final "$AC" '「추가 사용량」은 맡길 수 없다'
+# I1: 지출 상한의 기간을 보이고 남은 금액을 넘긴다.
+has auto-final "$AT" '한 번의 자동 진행마다 <금액>까지 진행'
+has auto-final "$A" '남은 금액'
+# I2: 서브에이전트는 늘 오너를 기다리는 일을 실행하지 않고, 3-x는 시작하지 않는다.
+gsec "$W" '## 서브에이전트로 시작된 작업' | grep -qF '실행하지 않고' || fail auto-final "worker 서브에이전트 절에 늘 오너를 기다리는 일을 실행하지 않는다는 규칙이 없음"
+has auto-final "$A" 'Operations(3-x) 스테이지는 시작하지 않고'
+# I3: 보고 첫 줄과 결정 초안을 그대로 믿지 않고, 질문은 대기열과 먼저 대조한다.
+for want in '상태 파일 「작업」의 대응' '결정자가 `중재자(자동' '먼저 「대기열」 목록과 대조'; do has auto-final "$A" "$want"; done
+# I4: 이름 바꾸기까지 보는 파일 목록, 넓힌 보호 경로, 명령 실패 처리, 중재자는 diff를 읽지 않는다.
+for want in 'previous_filename' '`.github/**`' '`docs/waypoint/inputs/**`' 'fastlane/' '출력이 비었으면'; do has auto-final "$A" "$want"; done
+grep -qF '그 diff를 읽어 판단' "$A" 2>/dev/null && fail auto-final "중재자가 의존성 diff를 직접 읽음(결과 검수 10번과 어긋남)"
+# I5: 검수자 출력에 대조 4 줄이 있어야 하고, 평소 검수는 두 자리를 채운다.
+has auto-final "$A" '`자동 모드 기준: 닿지 않음`'
+has auto-final "$M" '`{자동 모드}`를 `아니오`'
+# I6: 대기 줄은 슬롯을 차지하지 않고, 한 번 실패하면 이어받고, 보고 대기면 먼저 보고하고, 시간 초과와 문서 커밋 실패를 다룬다.
+for want in '`대기`가 아닌 줄만' '한 번이면 다음 바퀴에' '`보고 대기`이면 먼저' '시간 초과' '문서 커밋이 실패하면' '실패로 세지 않는다'; do has auto-final "$A" "$want"; done
+# I7: 띄운 스테이지는 「작업」에 있으므로 다시 고르지 않는다.
+has auto-final "$A" '「작업」에 없고'
+# I8: 결과 검수 8번의 예외 문장은 오너 승인에만 해당한다.
+has auto-final "$M" '`승인`(`자동 승인` 제외)'
+# I9: 서브에이전트는 worktree인지 먼저 확인한 뒤 브랜치를 만든다.
+awk '/^## 서브에이전트로 시작된 작업/{f=1} f && /--git-common-dir/ && !c {c=NR} f && /git switch -c/ && !s {s=NR} END {exit !(c && s && c < s)}' "$W" || fail auto-final "worker 서브에이전트 절이 위치 확인보다 브랜치 만들기를 먼저 적음"
+# 올려 매긴 지적: auto-config 새 영역 한정, 전부 맡김의 예산 기본값, 덮는 표 보강, 대기열 답 처리, Agent 거절, compact 때 상태 파일, 재호출.
+has auto-final "$AC" '줄이 있는 영역만'
+for want in '예산 파일이 없으면 기본값' '「결과 검수」 10번' '`[자동]` 항목은 중재자가 직접 쓴다' '「횟수」에서 그 스테이지의 줄을 지운다' \
+  'waypoint 검수 결과: 승인' '`Agent` 호출이 거절되면' '이미 `켜짐`이면'; do has auto-final "$A" "$want"; done
+has auto-final "$M" 'auto-state.md`가 `켜짐`'
+
+# auto-final-2: 조언 점검(멈춤 지점·강제 멈춤에서 끝으로 가는 길, 새 head 재확인 뒤 되풀이 없음, Markdown 밖 산출물의 흐름).
+has auto-final-2 "$A" '모두 끝나면 끝으로 간다(멈춘 이유 `멈춤 지점`)'
+has auto-final-2 "$A" '끝으로 간다(멈춘 이유 `강제 멈춤`)'
+has auto-final-2 "$A" '머지 준비를 다시 보내지 않고 6번'
+gsec "$W" '## 서브에이전트로 시작된 작업' | grep -qF 'Markdown 밖의 파일' || fail auto-final-2 "worker 서브에이전트 절에 Markdown 밖 산출물의 흐름이 없음"
+
+# auto-ci: CI 표준 설계 5.10절 반영(운영 배포만 감지, CI 스테이지 세 종류와 PR 두 개, 기본 브랜치 검사 상태, 관문을 약하게 하는 변경).
+for want in '운영 배포만' '스테이징 배포만 머지에 붙은 레포는' 'CI 보강' 'CI 단계 올리기' '`scripts/check`' \
+  '기본 브랜치 검사 실패' '중간 PR' 'CI 표준 설계 5.2절'; do
+  has auto-ci "$A" "$want"
+done
+for want in '`waypoint:ci`(「언제 쓰는가」' '`waypoint:ci`(「PR 두 개」' '`waypoint:ci`(「기본 브랜치 검사 상태」' '`waypoint:ci`(「배포 트리거」'; do
+  has auto-ci "$A" "$want"
+done
+for want in 'continue-on-error' '.gitleaksignore' 'osv-scanner.toml' '`ci-ok`의 `needs`' '`scripts/check`에서 검사를 빼는' \
+  '# waypoint-ci:' 'ci-ok 없음' '`waypoint:ci`의 약속 2'; do
+  has auto-ci "$IB" "$want"
+done
+has auto-ci docs/superpowers/specs/2026-11-30-auto-mode-design.md 'CI 표준 설계 5.10절'
+# auto-ci-links: auto 스킬이 「`waypoint:ci`(「절」)」로 가리키는 절이 ci 스킬에 있다. ci 스킬(PR #9)이 아직 없으면 건너뛴다.
+if [ -f "$P/skills/ci/SKILL.md" ]; then
+  for sec in $(grep -o '`waypoint:ci`(「[^」]*」' "$A" | sed 's/.*(「//; s/」$//' | sort -u | tr ' ' '_'); do
+    sec=$(printf '%s' "$sec" | tr '_' ' ')
+    grep -qE "^#{2,4} $sec" "$P/skills/ci/SKILL.md" || fail auto-ci-links "waypoint:ci 에 「$sec」 절이 없음"
+  done
+fi
+
+# readme-skill-count: README 트리의 스킬 수가 plugin/skills/ 아래 스킬 폴더 수와 같다(PR이 스킬을 더하면 함께 고친다).
+n=$(ls -d "$P"/skills/*/ | wc -l | tr -d ' ')
+grep -qF "waypoint:* 스킬 ${n}개" README.md || fail readme-skill-count "README 트리의 스킬 수가 ${n}개가 아님"
+
+# auto-stage-dependency: PR #10(줄기 기준 시작 조건)의 「PR #8과의 관계」 5번과, 오너가 대기열에 답할 때 `<ID> 계획`을 남기는 것.
+has auto-stage-dependency "$ST" '자동 진행 모드에서는 `waypoint:auto`의 「한 바퀴」를 따른다'
+has auto-stage-dependency "$A" '「기다림」에서 `오너 할 일`만 지운다'
+has auto-stage-dependency "$A" '표에 없는 ID를 가리키면 시작하지 않고 대기열에 올린다'
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
