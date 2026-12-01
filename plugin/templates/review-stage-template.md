@@ -78,7 +78,7 @@ stage: 01-independent-review
 
 ## 다음 단계
 
-결과가 승인되면 Operations phase로 넘어간다. STATUS를 고치는 방법은 `waypoint:stage`의 「STATUS 표」를 따른다.
+결과가 승인되면, 이 리뷰 게이트를 기다리던 단계 3의 줄 가운데 `waypoint:stage`의 「시작 조건」을 만족하는 줄을 시작할 수 있다. STATUS를 고치는 방법은 `waypoint:stage`의 「STATUS 표」를 따른다.
 
 ## 진행 기록
 
