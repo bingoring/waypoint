@@ -96,6 +96,17 @@ claude plugin update waypoint@waypoint
 
 중재자 없이 세션 하나로 진행해도 된다. 그때는 `waypoint:start`로 이어 갈 스테이지를 고르고 같은 규칙을 따른다.
 
+### 자동 진행 (데스크톱 앱)
+
+오너가 자리를 비운 동안 중재자가 정해진 기준과 예산 안에서 계획 승인, 결과 승인, 머지를 대신한다.
+
+- **명령:** 중재자 세션에서 `/waypoint:auto`로 시작하거나 재개하고, `/waypoint:auto 멈춤`으로 멈춘다. 기준과 예산은 `/waypoint:auto-config`로 보고 고친다.
+- **기준과 예산:** 레포의 `docs/waypoint/AUTO.md`에 영역별(기획, 디자인, 콘텐츠, 아키텍처·인프라, 품질, 지출) 기준을, 계정의 `~/.claude/waypoint/auto.md`에 사용량 멈춤 지점·동시 작업 수·모델을 둔다. 처음 `/waypoint:auto`를 쓸 때 물어서 만든다.
+- **맡김:** 항목마다 「맡김」을 고를 수 있다. AI가 정한 것은 DECISIONS에 `[자동·맡김]`·`[자동]` 항목으로 남고, `/waypoint:auto-config`에서 기준으로 고정할 수 있다. 지출 항목은 맡길 수 없다.
+- **늘 오너를 기다리는 일:** 새 구매·결제, 공개·운영 배포, 비가역 결정(`⚠️`)과 리뷰 게이트(`🔍`), 보호 경로(워크플로, 훅, `.claude/`, `CLAUDE.md`, `AUTO.md`, 배포 설정, 마이그레이션)를 바꾸는 PR은 STATUS 「오너 할 일」의 대기열에 올라간다.
+- **작업:** 앱은 오너가 말한 턴에서만 세션을 시작하므로, 스테이지 작업은 worktree 서브에이전트가 한다. 서브에이전트의 완료 알림과 20~30분 간격의 깨우기가 진행을 이어 간다.
+- **복귀 보고:** 돌아와 처음 말하면 멈춘 이유와 쓴 사용량, 머지한 PR과 되돌리는 명령, 대기열, 새로 만든 스테이지, 영역별로 묶은 「AI가 정한 것」을 먼저 보여 준다.
+
 ### 보드 (선택)
 
 보드를 붙인 레포에서는 STATUS를 기본 브랜치에 push할 때 pre-push 훅이 동기화를 시작한다. 동기화는 GitHub Project 보드의 카드와 스테이지 이슈를 STATUS에 맞춘다. 스테이지가 `MERGED`가 되면 이슈를 닫는다. 동기화는 STATUS에서 보드로 한 방향만 일어나므로 상태는 보드가 아니라 STATUS에서 바꾼다.
@@ -116,6 +127,8 @@ claude plugin update waypoint@waypoint
 | `waypoint:mediator` | 데스크톱 앱에서 중재자 세션을 맡을 때(`/waypoint:mediator`) |
 | `waypoint:worker` | 중재자가 시작한 작업 세션이 처음과 compact 뒤에 읽을 때 |
 | `waypoint:ci` | CI를 만들거나 고치는 스테이지(CI 구축·보강·단계 올리기)에서 블록과 단계를 정하고 템플릿을 조합할 때 |
+| `waypoint:auto` | 중재자 세션에서 자동 진행을 시작·재개하거나 멈출 때(`/waypoint:auto`) |
+| `waypoint:auto-config` | 자동 진행의 기준과 예산을 보고 고칠 때, AI가 정한 것을 기준으로 고정할 때(`/waypoint:auto-config`) |
 
 항상 지켜야 하는 규칙은 스킬이 아니라 [`plugin/core-rules.md`](plugin/core-rules.md)에 있고, 세션마다 주입된다.
 
@@ -159,3 +172,4 @@ waypoint/
 | 2. STATUS 정리 | [design](docs/superpowers/specs/2026-11-25-status-cleanup-design.md) | [plan](docs/superpowers/plans/2026-11-26-status-cleanup.md) |
 | 3. 중재자와 작업 세션 | [design](docs/superpowers/specs/2026-11-25-mediator-sessions-design.md) | [plan](docs/superpowers/plans/2026-11-26-mediator-sessions.md) |
 | 4. 보드 동기화 | [design](docs/superpowers/specs/2026-11-25-board-sync-design.md) | [plan](docs/superpowers/plans/2026-11-26-board-sync.md) |
+| 5. 자동 진행 모드 | [design](docs/superpowers/specs/2026-11-30-auto-mode-design.md) | [plan](docs/superpowers/plans/2026-12-01-auto-mode.md) |
