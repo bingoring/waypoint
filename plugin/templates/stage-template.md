@@ -18,7 +18,7 @@ stage: XX-stage-name
 
 ## 입력 (Inputs)
 
-- 이전 스테이지 문서: `../XX-phase/XX-stage.md`
+- 선행 스테이지 문서: `../XX-phase/XX-stage.md` (다른 줄기의 스테이지에 기대면 그 문서도 적는다)
 - 참조 문서: `../../prd.md`
 
 ## 체크리스트
@@ -74,7 +74,7 @@ stage: XX-stage-name
 
 ## 다음 단계
 
-계획이 승인되면 다음 스테이지(`XX-next-stage.md`)를 시작할 수 있다. STATUS를 고치는 방법은 `waypoint:stage`의 「STATUS 표」를 따른다.
+계획이 승인되면 이 스테이지를 선행으로 두는 스테이지를 시작할 수 있다(`waypoint:stage`의 「시작 조건」). STATUS를 고치는 방법은 `waypoint:stage`의 「STATUS 표」를 따른다.
 
 ## 진행 기록
 

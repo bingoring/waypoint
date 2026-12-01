@@ -237,6 +237,23 @@ grep -qF '오너 할 일 · 1-1 계획' "$SD/STATUS.md" || fail stage-dependency
 : > "$SD/ids"
 out=$(sh "$SC" "$SD/STATUS.md" "$SD/ids" 2>&1) || fail stage-dependency-format "$out"
 rm -rf "$SD"
+# stage-dependency-links: 다른 파일은 stage의 「시작 조건」을 가리키고 선행 스테이지 기준으로 말한다(설계 5.8절).
+# 이 자리에서는 $M 이 아직 mediator 경로가 아니므로(commit-msg 검사의 임시 파일) 따로 둔다.
+SDM="$P/skills/mediator/SKILL.md"
+has stage-dependency-links "$S0" '그 스테이지가 `waypoint:stage`의 「시작 조건」을 만족하는지 확인한다'
+for want in '`waypoint:stage`의 「시작 조건」을 만족하는 스테이지만 시작한다' '`waypoint:stage`의 「줄기 정하기」' \
+  '이 줄을 선행 스테이지로 두는 줄' '선행 스테이지도 함께 적는다' '`waypoint:git`의 「선행 스테이지가 아직 머지되지 않았을 때」'; do
+  has stage-dependency-links "$SDM" "$want"
+done
+grep -qF '다음 스테이지를 시작할지' "$SDM" && fail stage-dependency-links "mediator에 「다음 스테이지를 시작할지」가 남아 있음"
+has stage-dependency-links "$G" '**선행 스테이지가 아직 머지되지 않았을 때:**'
+has stage-dependency-links "$P/templates/stage-template.md" '이 스테이지를 선행으로 두는 스테이지를 시작할 수 있다'
+has stage-dependency-links "$P/templates/stage-template.md" '선행 스테이지 문서'
+grep -qF 'XX-next-stage.md' "$P/templates/stage-template.md" && fail stage-dependency-links "stage-template에 XX-next-stage.md 가 남아 있음"
+has stage-dependency-links README.md '`<ID> 계획`'
+# 「앞 스테이지」는 core-rules의 원문과 stage의 연결 문장에만 남는다.
+hits=$(grep -rnF '앞 스테이지' "$P/skills" "$P/templates" README.md | grep -vF 'core-rules의 「앞 스테이지」')
+[ -z "$hits" ] || fail stage-dependency-links "「앞 스테이지」가 남아 있음: $hits"
 # <<< stage-dependency <<<
 
 # worker-skill: 작업 세션 스킬에 3단계의 보고·질문·머지 준비 형식과 금지 규칙이 있다(설계 5.2·5.4·5.5·5.11절).
