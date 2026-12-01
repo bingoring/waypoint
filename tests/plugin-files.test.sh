@@ -616,7 +616,7 @@ for want in '## 시작' '## 처음 묻기' '## 한 바퀴' '## 작업 서브에�
   '## 새 스테이지' '## 기록' '## 예산과 멈춤' '## 복귀 보고' '## 상태 파일' \
   'AUTO.template.md' 'auto-budget.template.md' '~/.claude/waypoint/auto.md' '.git/waypoint/auto-state.md' \
   'get_usage' 'TaskStop' '95%' 'isolation: "worktree"' 'SendMessage' '전부 맡김' 'AskUserQuestion' \
-  '바로 승인 가능' 'gh pr diff --name-only' '.github/workflows' '.claude/' 'CLAUDE.md' '마이그레이션' \
+  '바로 승인 가능' 'pulls/<번호>/files' '.github/workflows' '.claude/' 'CLAUDE.md' '마이그레이션' \
   '오너 할 일' '대기열이 5건' '두 번' '2-<n>' '⚠️' '3개' 'design-reviewer-brief-template.md' \
   '머지가 곧 배포' '새 head' '자동 승인 (head' '멈춤' '검토 대기 상한' '레포마다'; do
   has auto-skill "$A" "$want"
@@ -649,6 +649,43 @@ has auto-core "$P/core-rules.md" '`waypoint:auto`'
 has auto-core README.md '/waypoint:auto'
 has auto-core README.md '/waypoint:auto-config'
 has auto-core README.md '`waypoint:auto-config`'
+
+# auto-final: 최종 리뷰 지적 반영(C1~C3, I1~I9, 올려 매긴 Minor).
+# C1: 설계 경로는 Markdown만 바뀐 PR에만, CI가 있으면 통과, 새 head에서 다시 확인.
+for want in '바뀐 파일이 모두 Markdown(`*.md`)' 'CI가 있으면 검사가 통과' '설계 경로의 새 head'; do has auto-final "$A" "$want"; done
+# C2: 오너에게 직접 묻고, 시작과 머지 직전에 다시 감지한다.
+for want in '기본 브랜치 push가 배포' '자동 머지 켬: 머지가 곧 배포인 레포'; do has auto-final "$A" "$want"; done
+# C3: 모델별 주간 창도 보고, 추가 사용량은 맡길 수 없다.
+has auto-final "$A" '모델별 주간'
+has auto-final "$AB" '「추가 사용량」은 맡길 수 없다'
+has auto-final "$AC" '「추가 사용량」은 맡길 수 없다'
+# I1: 지출 상한의 기간을 보이고 남은 금액을 넘긴다.
+has auto-final "$AT" '한 번의 자동 진행마다 <금액>까지 진행'
+has auto-final "$A" '남은 금액'
+# I2: 서브에이전트는 늘 오너를 기다리는 일을 실행하지 않고, 3-x는 시작하지 않는다.
+gsec "$W" '## 서브에이전트로 시작된 작업' | grep -qF '실행하지 않고' || fail auto-final "worker 서브에이전트 절에 늘 오너를 기다리는 일을 실행하지 않는다는 규칙이 없음"
+has auto-final "$A" 'Operations(3-x) 스테이지는 시작하지 않고'
+# I3: 보고 첫 줄과 결정 초안을 그대로 믿지 않고, 질문은 대기열과 먼저 대조한다.
+for want in '상태 파일 「작업」의 대응' '결정자가 `중재자(자동' '먼저 「대기열」 목록과 대조'; do has auto-final "$A" "$want"; done
+# I4: 이름 바꾸기까지 보는 파일 목록, 넓힌 보호 경로, 명령 실패 처리, 중재자는 diff를 읽지 않는다.
+for want in 'previous_filename' '`.github/**`' '`docs/waypoint/inputs/**`' 'fastlane/' '출력이 비었으면'; do has auto-final "$A" "$want"; done
+grep -qF '그 diff를 읽어 판단' "$A" 2>/dev/null && fail auto-final "중재자가 의존성 diff를 직접 읽음(결과 검수 10번과 어긋남)"
+# I5: 검수자 출력에 대조 4 줄이 있어야 하고, 평소 검수는 두 자리를 채운다.
+has auto-final "$A" '`자동 모드 기준: 닿지 않음`'
+has auto-final "$M" '`{자동 모드}`를 `아니오`'
+# I6: 대기 줄은 슬롯을 차지하지 않고, 한 번 실패하면 이어받고, 보고 대기면 먼저 보고하고, 시간 초과와 문서 커밋 실패를 다룬다.
+for want in '`대기`가 아닌 줄만' '한 번이면 다음 바퀴에' '`보고 대기`이면 먼저' '시간 초과' '문서 커밋이 실패하면' '실패로 세지 않는다'; do has auto-final "$A" "$want"; done
+# I7: 띄운 스테이지는 「작업」에 있으므로 다시 고르지 않는다.
+has auto-final "$A" '「작업」에 없고'
+# I8: 결과 검수 8번의 예외 문장은 오너 승인에만 해당한다.
+has auto-final "$M" '`승인`(`자동 승인` 제외)'
+# I9: 서브에이전트는 worktree인지 먼저 확인한 뒤 브랜치를 만든다.
+awk '/^## 서브에이전트로 시작된 작업/{f=1} f && /--git-common-dir/ && !c {c=NR} f && /git switch -c/ && !s {s=NR} END {exit !(c && s && c < s)}' "$W" || fail auto-final "worker 서브에이전트 절이 위치 확인보다 브랜치 만들기를 먼저 적음"
+# 올려 매긴 지적: auto-config 새 영역 한정, 전부 맡김의 예산 기본값, 덮는 표 보강, 대기열 답 처리, Agent 거절, compact 때 상태 파일, 재호출.
+has auto-final "$AC" '줄이 있는 영역만'
+for want in '예산 파일이 없으면 기본값' '「결과 검수」 10번' '`[자동]` 항목은 중재자가 직접 쓴다' '「횟수」에서 그 스테이지의 줄을 지운다' \
+  'waypoint 검수 결과: 승인' '`Agent` 호출이 거절되면' '이미 `켜짐`이면'; do has auto-final "$A" "$want"; done
+has auto-final "$M" 'auto-state.md`가 `켜짐`'
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
