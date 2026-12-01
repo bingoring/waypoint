@@ -51,8 +51,10 @@ Operations 앞의 리뷰 게이트와 별도로, 코드를 만드는 스테이�
 - 깊이는 위 「적응형 깊이」를 따른다.
 - findings는 위 「절차」 2·3번대로 검증해 채택하거나 반박한다. findings와 처리 결과는 스테이지 문서의 「독립 리뷰」 절에 남기고, 반박한 항목마다 근거를 한 줄 적는다. 행마다 「회차(head)」 열에 리뷰한 커밋을 적어 결과 검토 회차를 가린다. 리뷰어가 지적을 하나도 내지 않았으면 그 회차에 `지적 없음 (리뷰어 모델, 날짜)` 한 행을 남긴다. 결과 수(결함 N건 가운데 수정 M건, 반박 K건)는 「검토 요약」에도 쓴다(`waypoint:stage`).
 - Operations 앞의 `🔍` 리뷰 게이트를 맡은 세션도 리뷰어를 서브에이전트로 돌린다.
-- 설계 스테이지(코드를 만들지 않는 스테이지)는 리뷰어 서브에이전트 없이 오너 검토를 한 번 거친다.
+- 설계 스테이지(코드를 만들지 않는 스테이지)는 리뷰어 서브에이전트 없이 오너 검토를 한 번 거친다. 단, 자동 모드에서는 설계 스테이지와 코드가 아닌 산출물(콘텐츠, 디자인 에셋)도 `${CLAUDE_PLUGIN_ROOT}/templates/design-reviewer-brief-template.md`로 리뷰어 서브에이전트를 거친다. 처리와 기록은 위 코드 스테이지와 같고, 해결되지 않은 CRITICAL·HIGH가 남으면 자동 승인되지 않는다(`waypoint:auto`).
 
 템플릿: 스테이지 문서 `${CLAUDE_PLUGIN_ROOT}/templates/review-stage-template.md`, 리뷰어 지시 `${CLAUDE_PLUGIN_ROOT}/templates/reviewer-brief-template.md`.
+
+자동 모드의 설계·콘텐츠 리뷰어 지시: `${CLAUDE_PLUGIN_ROOT}/templates/design-reviewer-brief-template.md`.
 
 > 템플릿 파일은 Read 도구로 읽어 Write 도구로 프로젝트에 복사한다. Bash 명령 안에서는 `${CLAUDE_PLUGIN_ROOT}`를 쓰지 않는다(환경변수로 노출되지 않는다).
