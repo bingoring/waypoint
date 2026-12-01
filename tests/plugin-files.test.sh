@@ -438,6 +438,9 @@ for want in '새 작업을 시작하지 않는 지점: 주간 80% · 5시간 90%
 done
 grep -A3 '^## 지출' "$AT" 2>/dev/null | grep -qF '맡김' && fail auto-templates "지출 절에 맡김이 있음"
 
+# hook-version: pre-commit 훅이 작업 브랜치의 AUTO.md도 막으면서 버전 2가 되었다(자동 모드 설계 5.15절).
+grep -q '^# waypoint-hook-version: 2' "$P/githooks/pre-commit" || fail hook-version "pre-commit 훅 버전이 2가 아님"
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
