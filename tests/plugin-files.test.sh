@@ -718,6 +718,11 @@ fi
 n=$(ls -d "$P"/skills/*/ | wc -l | tr -d ' ')
 grep -qF "waypoint:* 스킬 ${n}개" README.md || fail readme-skill-count "README 트리의 스킬 수가 ${n}개가 아님"
 
+# auto-stage-dependency: PR #10(줄기 기준 시작 조건)의 「PR #8과의 관계」 5번과, 오너가 대기열에 답할 때 `<ID> 계획`을 남기는 것.
+has auto-stage-dependency "$ST" '자동 진행 모드에서는 `waypoint:auto`의 「한 바퀴」를 따른다'
+has auto-stage-dependency "$A" '「기다림」에서 `오너 할 일`만 지운다'
+has auto-stage-dependency "$A" '표에 없는 ID를 가리키면 시작하지 않고 대기열에 올린다'
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
