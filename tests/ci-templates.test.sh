@@ -222,6 +222,112 @@ elif [ "$HAVE_YAML" = 1 ]; then
   [ "$code" -ne 0 ] || fail ci-pr "자리 표시 block 잡이 성공함"
 fi
 
+# 가짜 gh: 호출을 FAKE_LOG 에 적고, issue list 에는 FAKE_GH_ISSUES, api 에는 FAKE_GH_API 를 낸다.
+cat > "$FB/gh" <<'EOF'
+#!/bin/sh
+echo "gh $*" >> "${FAKE_LOG:-/dev/null}"
+case "$1 $2" in
+  "issue list") printf '%s\n' "${FAKE_GH_ISSUES:-[]}" ;;
+  "issue create" | "issue comment") ;;
+  api*) printf '%s\n' "${FAKE_GH_API:-{\}}" ;;
+esac
+EOF
+chmod +x "$FB/gh"
+
+# ---- ci-periodic: 주기 검사 템플릿 ----
+Q="$C/periodic.yml"
+if [ ! -f "$Q" ]; then
+  fail ci-periodic "$Q 없음"
+elif [ "$HAVE_YAML" = 1 ]; then
+  QJ="$T/periodic.json"
+  y2j "$Q" > "$QJ" || fail ci-periodic "YAML을 읽지 못함"
+  jcheck ci-periodic "$QJ" '.permissions == {"contents": "read"}' "최상단 permissions 가 contents: read 하나가 아님"
+  jcheck ci-periodic "$QJ" '(.on | keys) == ["schedule", "workflow_dispatch"]' "트리거가 schedule·workflow_dispatch 가 아님"
+  jcheck ci-periodic "$QJ" '[.jobs | to_entries[] | select(.value | has("permissions")) | .key] == ["report"]' "report 밖의 잡에 permissions 가 있음"
+  jcheck ci-periodic "$QJ" '.jobs.report.permissions == {"contents": "read", "issues": "write"}' "report 의 permissions 가 contents: read, issues: write 가 아님"
+  jcheck ci-periodic "$QJ" '[.jobs[] | select(has("timeout-minutes") | not)] | length == 0' "timeout-minutes 가 없는 잡이 있음"
+  jcheck ci-periodic "$QJ" '.jobs.report.if == "always()" and (.jobs.report.needs | sort) == ["nightly", "vuln-scan"]' "report 가 always() 로 vuln-scan·nightly 뒤에 돌지 않음"
+
+  # vuln-scan: 스캐너가 무엇으로 끝나든 단계는 성공하고 result 를 낸다.
+  R=$(run_of "$QJ" vuln-scan '알려진 취약점을 스캔한다')
+  for c in '0 ok' '1 found' '128 ok' '127 error'; do
+    set -- $c
+    rm -rf "$T/rt" && mkdir -p "$T/rt" && : > "$T/rt/out" && : > "$T/rt/summary"
+    (cd "$T/rt" && PATH="$FB:$PATH" RUNNER_TEMP="$T/rt" GITHUB_OUTPUT="$T/rt/out" GITHUB_STEP_SUMMARY="$T/rt/summary" \
+      FAKE_HEAD_CODE=$1 bash -e "$R") > /dev/null 2>&1 || fail ci-periodic-scan "종료 코드 $1 에서 단계가 실패함(주기 검사는 실패로 끝나지 않는다)"
+    grep -qx "result=$2" "$T/rt/out" || fail ci-periodic-scan "종료 코드 $1: result=$2 아님($(cat "$T/rt/out"))"
+  done
+
+  # report: 같은 제목의 열린 이슈가 있으면 댓글, 없으면 새 이슈, 알릴 것이 없으면 gh 를 부르지 않는다.
+  R=$(run_of "$QJ" report '이슈로 알린다')
+  rep() {  # rep <SCAN_JOB> <SCAN_RESULT> <NIGHTLY_JOB> <열린 이슈 JSON>
+    : > "$T/gh.log"
+    PATH="$FB:$PATH" FAKE_LOG="$T/gh.log" FAKE_GH_ISSUES=$4 REPO=o/r RUN_URL=https://x/run \
+      SCAN_JOB=$1 SCAN_RESULT=$2 NIGHTLY_JOB=$3 bash -e "$R" > /dev/null 2>&1 || fail ci-periodic-report "$*: 실패로 끝남"
+  }
+  VT='[waypoint-ci] 주기 검사: 취약점 스캔'
+  NT='[waypoint-ci] 주기 검사: 야간 스위트'
+  rep success found skipped '[]'
+  [ "$(grep -c '^gh issue create' "$T/gh.log")" = 1 ] && grep -qF -- "--title $VT" "$T/gh.log" \
+    || fail ci-periodic-report "발견했는데 이슈를 만들지 않음: $(cat "$T/gh.log")"
+  rep success found skipped "[{\"number\":7,\"title\":\"$VT\"},{\"number\":8,\"title\":\"다른 이슈\"}]"
+  grep -q '^gh issue comment 7' "$T/gh.log" || fail ci-periodic-report "열린 이슈에 댓글을 달지 않음: $(cat "$T/gh.log")"
+  grep -q '^gh issue create' "$T/gh.log" && fail ci-periodic-report "열린 이슈가 있는데 새 이슈를 만듦"
+  rep success ok skipped '[]'
+  grep -q '^gh issue' "$T/gh.log" && fail ci-periodic-report "알릴 것이 없는데 gh 를 부름: $(cat "$T/gh.log")"
+  rep skipped '' skipped '[]'
+  grep -q '^gh issue' "$T/gh.log" && fail ci-periodic-report "스캔이 건너뛰어졌는데 gh 를 부름"
+  rep failure '' skipped '[]'
+  grep -qF -- "--title $VT" "$T/gh.log" || fail ci-periodic-report "스캔 잡이 실패했는데 이슈를 만들지 않음"
+  rep success ok failure '[]'
+  grep -qF -- "--title $NT" "$T/gh.log" || fail ci-periodic-report "야간 스위트가 실패했는데 이슈를 만들지 않음"
+fi
+
+# ---- ci-guard: 출시 확인 템플릿 ----
+G="$C/release-guard.yml"
+if [ ! -f "$G" ]; then
+  fail ci-guard "$G 없음"
+elif [ "$HAVE_YAML" = 1 ]; then
+  GJ="$T/guard.json"
+  y2j "$G" > "$GJ" || fail ci-guard "YAML을 읽지 못함"
+  jcheck ci-guard "$GJ" '(.on | keys) == ["workflow_call"]' "트리거가 workflow_call 이 아님"
+  jcheck ci-guard "$GJ" '.permissions == {"contents": "read"}' "최상단 permissions 가 contents: read 하나가 아님"
+  jcheck ci-guard "$GJ" '.jobs.guard.permissions == {"contents": "read", "checks": "read"}' "guard 의 permissions 가 contents·checks read 가 아님"
+  jcheck ci-guard "$GJ" '[.jobs[] | select(has("timeout-minutes") | not)] | length == 0' "timeout-minutes 가 없는 잡이 있음"
+
+  R=$(run_of "$GJ" guard '기본 브랜치에 있고 ci-ok 를 통과한 커밋인지 확인한다')
+  d="$T/guard"
+  git init -q -b master "$d"
+  (
+    cd "$d" || exit 1
+    echo a > a && git add a && git commit -q -m on-master
+    git update-ref refs/remotes/origin/master master
+    git checkout -q -b side && echo s > s && git add s && git commit -q -m side
+  )
+  ON=$(git -C "$d" rev-parse master)
+  OFF=$(git -C "$d" rev-parse side)
+  cr() {  # cr <conclusion@completed_at>...: check-runs 응답을 만든다.
+    for x in "$@"; do printf '%s\n' "$x"; done \
+      | jq -Rn '{total_count: 0, check_runs: [inputs | split("@") | {name: "ci-ok", status: "completed", conclusion: .[0], completed_at: .[1]}]}' -c
+  }
+  grd() {  # grd <SHA> <check-runs JSON>
+    out=$(cd "$d" && PATH="$FB:$PATH" SHA=$1 DEFAULT_BRANCH=master REPO=o/r FAKE_GH_API=$2 bash -e "$R" 2>&1); code=$?
+  }
+  grd "$ON" "$(cr success@2026-12-01T01:00:00Z)"
+  [ "$code" -eq 0 ] || fail ci-guard-run "기본 브랜치·ci-ok 통과인데 실패: $out"
+  grd "$OFF" "$(cr success@2026-12-01T01:00:00Z)"
+  [ "$code" -ne 0 ] || fail ci-guard-run "기본 브랜치에 없는 커밋인데 통과"
+  printf '%s\n' "$out" | grep -qF '기본 브랜치' || fail ci-guard-run "기본 브랜치에 없다는 안내 없음: $out"
+  # 가장 늦게 끝난 것을 가운데에 두어, 응답의 첫 항목이나 마지막 항목을 믿는 구현을 잡는다.
+  grd "$ON" "$(cr success@2026-12-01T01:00:00Z failure@2026-12-01T03:00:00Z success@2026-12-01T02:00:00Z)"
+  [ "$code" -ne 0 ] || fail ci-guard-run "가장 늦게 끝난 ci-ok 가 failure 인데 통과(응답 순서를 믿음)"
+  grd "$ON" "$(cr failure@2026-12-01T01:00:00Z success@2026-12-01T03:00:00Z failure@2026-12-01T02:00:00Z)"
+  [ "$code" -eq 0 ] || fail ci-guard-run "가장 늦게 끝난 ci-ok 가 success 인데 실패: $out"
+  grd "$ON" '{"total_count":0,"check_runs":[]}'
+  [ "$code" -ne 0 ] || fail ci-guard-run "ci-ok 가 없는데 통과"
+  printf '%s\n' "$out" | grep -qF 'push' || fail ci-guard-run "ci-ok 가 없을 때 push 트리거 안내 없음: $out"
+fi
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1

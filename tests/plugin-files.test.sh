@@ -392,6 +392,18 @@ if [ -f "$PRY" ]; then
 else
   fail ci-pr "$PRY 없음"
 fi
+# 주기 검사와 출시 확인은 관문 워크플로가 아니다. 첫 줄이 머리 주석이면 「기본 브랜치 검사 상태」가 관문 워크플로로 잘못 찾는다.
+for f in "$CIT/periodic.yml" "$CIT/release-guard.yml"; do
+  [ -f "$f" ] || { fail ci-other "$f 없음"; continue; }
+  head -n 1 "$f" | grep -q '^# waypoint-ci:' && fail ci-other "$f 첫 줄이 관문 워크플로의 머리 주석임"
+  has ci-other "$f" 'waypoint:ci'
+  code_lines "$f" | grep -qE 'pull_request_target|workflow_run' && fail ci-other "$f 가 pull_request_target 이나 workflow_run 을 씀"
+  has ci-other "$f" 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+  grep -qF 'actions/checkout@v' "$f" && fail ci-other "$f 가 checkout 을 태그로 고정함"
+done
+has ci-periodic "$CIT/periodic.yml" '관문이 아니다'
+has ci-guard "$CIT/release-guard.yml" 'checks: read'
+has ci-guard "$CIT/release-guard.yml" 'needs: guard'
 
 # inspector-brief: 검수자 템플릿이 설계 5.3·5.4절의 대조 항목, CI 대기, 출력 형식, 판정, 읽기 전용을 담는다.
 IB="$P/templates/inspector-brief-template.md"
