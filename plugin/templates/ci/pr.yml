@@ -1,0 +1,191 @@
+# waypoint-ci: 블록=<목록> 단계=<초기|성장|성숙> 판정=<YYYY-MM-DD> 근거=<한 줄>
+# PR 관문 워크플로. waypoint:ci 스킬의 「약속」을 지키고, 채우는 법은 「조합 절차」를 따른다.
+# - 워크플로 단위 paths:·paths-ignore: 를 쓰지 않는다. 경로로 건너뛸 잡은 changes 의 출력과 잡별 if 로 거른다.
+# - 관문 잡은 모두 ci-ok 의 needs 에 넣는다. 앞 잡이 실패해 건너뛰어진 잡도 놓치지 않게 의존 사슬의 모든 잡을 넣는다.
+# - scripts/check 를 부르지 않는다. 같은 검사를 아래 잡에 단계로 직접 적는다.
+# - 기본 브랜치 push 실행은 머지 뒤 검사다. 출시 확인(release-guard)은 태그 커밋의 ci-ok 를 이 실행에서 찾는다.
+name: ci
+
+on:
+  pull_request:
+  # 초기 단계이면서 출시 워크플로가 없는 레포에서만 push 트리거를 지운다.
+  push:
+    branches: ['<기본 브랜치>']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      deps: ${{ steps.filter.outputs.deps }}
+      # 블록마다 한 줄: <블록 id>: ${{ steps.filter.outputs.<블록 id> }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: 바뀐 경로로 돌 잡을 정한다
+        id: filter
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          # pull_request 실행은 refs/pull/N/merge 를 체크아웃한다: HEAD^1 = base, HEAD^2 = PR head.
+          changed=$(mktemp)
+          all=false
+          if [ "$EVENT" = pull_request ]; then
+            if ! git rev-parse --verify --quiet 'HEAD^2^{commit}' > /dev/null; then
+              echo "::error::HEAD가 PR 머지 커밋이 아니라서 바뀐 파일을 알 수 없다"
+              exit 1
+            fi
+            git diff --name-only 'HEAD^1' HEAD > "$changed"
+            # 워크플로가 바뀌면 모든 잡을 돌린다.
+            if grep -q '^\.github/' "$changed"; then all=true; fi
+          else
+            # push 등 PR이 아닌 실행에서는 모든 잡을 돌린다(머지 뒤 검사).
+            all=true
+          fi
+          # emit <이름> <경로 정규식(ERE)>: 바뀐 파일이 정규식에 맞거나 모두 돌릴 때 true.
+          # 정규식이 잘못되면(grep 종료 코드 2) 「안 바뀜」으로 넘기지 않고 실패한다. 모두 돌릴 때도 정규식은 검사한다.
+          emit() {
+            rc=0
+            grep -Eq -- "$2" "$changed" || rc=$?
+            if [ "$rc" -gt 1 ]; then
+              echo "::error::emit $1 의 경로 정규식이 잘못되었다: $2"
+              exit 1
+            fi
+            if [ "$all" = true ] || [ "$rc" -eq 0 ]; then v=true; else v=false; fi
+            echo "$1=$v" >> "$GITHUB_OUTPUT"
+            echo "$1=$v"
+          }
+          emit deps '(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|pubspec\.lock|go\.sum|Cargo\.lock|poetry\.lock|uv\.lock|requirements[^/]*\.txt|Package\.resolved|Gemfile\.lock)$'
+          # 블록마다 한 줄. 소스 폴더뿐 아니라 그 블록의 매니페스트·잠금 파일·루트 도구 설정, 블록이 읽는 콘텐츠 경로도 넣는다.
+          # emit mobile '^(app/|packages/|content/)|(^|/)(pubspec\.(yaml|lock)|melos\.yaml|analysis_options\.yaml)$'
+
+  rebase:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: base를 머지한 커밋이 없는지 확인한다
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          # waypoint:git 의 rebase 규칙. PR 쪽(HEAD^2)에 머지 커밋이 있으면 실패한다.
+          if ! git rev-parse --verify --quiet 'HEAD^2^{commit}' > /dev/null; then
+            echo "::error::HEAD가 PR 머지 커밋이 아니라서 PR head(HEAD^2)를 찾을 수 없다"
+            exit 1
+          fi
+          if ! git rev-parse --verify --quiet "refs/remotes/origin/$BASE_REF^{commit}" > /dev/null; then
+            echo "::error::base 브랜치 origin/$BASE_REF 를 받지 못했다"
+            exit 1
+          fi
+          merges=$(git log --merges --oneline "refs/remotes/origin/$BASE_REF..HEAD^2")
+          if [ -n "$merges" ]; then
+            echo "$merges"
+            echo "::error::base를 머지하지 말고 rebase한다"
+            exit 1
+          fi
+
+  secrets:
+    # 성장 단계부터 둔다(공통 블록). 초기 단계에서는 이 잡과 ci-ok 의 needs 항목을 지운다.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: 전체 이력에서 비밀 정보를 찾는다
+        run: docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git /repo --redact --verbose --exit-code 1
+
+  deps-vuln:
+    # 성장 단계부터 둔다(공통 블록). 초기 단계에서는 이 잡과 ci-ok 의 needs 항목을 지운다.
+    # 잠금 파일이 바뀐 PR에서 이 PR이 들여온 취약점만 막는다. 원래 있던 취약점은 periodic.yml 의 주간 스캔이 이슈로 알린다.
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.deps != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+      - name: 이 PR이 들여온 취약점만 막는다
+        run: |
+          # base(HEAD^1)와 머지 결과(HEAD)를 각각 스캔해 head에만 있는 「패키지 취약점id」를 찾는다.
+          # osv-scanner 종료 코드: 0 없음, 1 있음, 128 패키지 없음, 그 밖은 오류.
+          # 결과를 읽지 못하면 「새 취약점 없음」으로 넘기지 않는다: pipefail 로 jq 실패를 잡는다.
+          set -o pipefail
+          git worktree add -q --detach "$RUNNER_TEMP/base" 'HEAD^1'
+          ids() {
+            jq -r '.results[]?.packages[]? | .package.name as $n | .vulnerabilities[]? | "\($n) \(.id)"' "$1" | LC_ALL=C sort -u
+          }
+          scan() {
+            code=0
+            docker run --rm -v "$1:/src" ghcr.io/google/osv-scanner:v2.7.1 scan source -r --format json /src > "$2" || code=$?
+            case $code in
+              0|1) ;;
+              128) echo '{"results":[]}' > "$2" ;;
+              *) echo "::error::osv-scanner 실패(종료 코드 $code)"; exit 1 ;;
+            esac
+            # 스캐너가 취약점이 있다(1)고 했는데 id를 하나도 읽지 못하면 결과 형식을 믿을 수 없다.
+            if [ "$code" -eq 1 ] && [ -z "$(ids "$2" 2>/dev/null)" ]; then
+              echo "::error::osv-scanner 가 취약점을 찾았다는데 결과에서 id를 읽지 못했다(출력 형식 확인)"
+              exit 1
+            fi
+          }
+          scan "$RUNNER_TEMP/base" "$RUNNER_TEMP/base.json"
+          scan "$PWD" "$RUNNER_TEMP/head.json"
+          ids "$RUNNER_TEMP/base.json" > "$RUNNER_TEMP/base.txt"
+          ids "$RUNNER_TEMP/head.json" > "$RUNNER_TEMP/head.txt"
+          new=$(LC_ALL=C comm -13 "$RUNNER_TEMP/base.txt" "$RUNNER_TEMP/head.txt")
+          if [ -n "$new" ]; then
+            echo "$new"
+            echo "::error::이 PR이 들여온 취약점이 있다"
+            exit 1
+          fi
+          echo "이 PR이 들여온 취약점 없음"
+
+  block:
+    # 자리 표시. waypoint:ci 의 블록 표(blocks.md)대로 블록마다 잡을 두고, 잡 id는 블록 id로 시작한다(예: mobile-test).
+    # 블록 잡에는 if: needs.changes.outputs.<블록 id> != 'false' 를 단다. outputs 줄을 빠뜨리거나 틀려도 건너뛰지 않고 돈다.
+    # 의존성 캐시는 setup 액션의 cache 옵션을 켠다.
+    # 채운 뒤에는 이 잡을 지우고 ci-ok 의 needs 를 새 잡 id로 바꾼다.
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 블록 잡을 채운다
+        run: |
+          echo "::error::이 잡은 템플릿의 자리 표시다. waypoint:ci 「조합 절차」대로 블록 잡을 채운다."
+          exit 1
+
+  ci-ok:
+    name: ci-ok
+    if: always()
+    needs: [changes, rebase, secrets, deps-vuln, block]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 관문 잡의 결과를 확인한다
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          # 판정은 if: 표현식이 아니라 여기서 한다. success 와 skipped 만 통과이고, failure·cancelled 는 실패다.
+          printf '%s\n' "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if [ "$(printf '%s\n' "$NEEDS" | jq 'length')" -eq 0 ]; then
+            echo "::error::needs 가 비어 있다"
+            exit 1
+          fi
+          bad=$(printf '%s\n' "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key' | tr '\n' ' ')
+          if [ -n "$bad" ]; then
+            echo "::error::통과하지 못한 관문 잡: $bad"
+            exit 1
+          fi
