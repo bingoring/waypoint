@@ -138,7 +138,7 @@ waypoint/
 ├── .claude-plugin/marketplace.json   # 마켓플레이스. 플러그인 하나(source: ./plugin)
 ├── plugin/                           # 플러그인 본체(설치하면 이 디렉터리만 복사된다)
 │   ├── core-rules.md                 # 항상 주입되는 핵심 규칙
-│   ├── skills/                       # waypoint:* 스킬 9개
+│   ├── skills/                       # waypoint:* 스킬 11개
 │   ├── hooks/hooks.json              # SessionStart 훅
 │   ├── scripts/                      # session-context, status-check, board-setup, board-sync
 │   ├── githooks/                     # 프로젝트에 복사하는 commit-msg, pre-commit, pre-push
