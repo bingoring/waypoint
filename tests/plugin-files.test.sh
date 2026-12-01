@@ -714,6 +714,10 @@ if [ -f "$P/skills/ci/SKILL.md" ]; then
   done
 fi
 
+# readme-skill-count: README 트리의 스킬 수가 plugin/skills/ 아래 스킬 폴더 수와 같다(PR이 스킬을 더하면 함께 고친다).
+n=$(ls -d "$P"/skills/*/ | wc -l | tr -d ' ')
+grep -qF "waypoint:* 스킬 ${n}개" README.md || fail readme-skill-count "README 트리의 스킬 수가 ${n}개가 아님"
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
