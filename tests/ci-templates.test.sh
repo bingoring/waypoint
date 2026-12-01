@@ -60,6 +60,168 @@ else
   fail check-sh "$C/check.sh 없음"
 fi
 
+# ---- 워크플로 템플릿 공통 도우미 ----
+# 임시 git 레포가 사용자 설정(훅, 서명)을 읽지 않게 한다.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+
+if python3 -c 'import yaml' 2>/dev/null; then
+  HAVE_YAML=1
+else
+  HAVE_YAML=0
+  fail ci-yaml "PyYAML 없음(pip3 install pyyaml). 워크플로 템플릿 검사를 하지 못함"
+fi
+
+# y2j <yml>: YAML을 JSON으로 바꾼다. PyYAML은 on: 키를 True로 읽으므로 "on"으로 되돌린다.
+y2j() {
+  python3 -c 'import sys, json, yaml
+d = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+if True in d: d["on"] = d.pop(True)
+print(json.dumps(d))' "$1"
+}
+# jcheck <검사 이름> <JSON 파일> <jq 식> <설명>: 식이 true가 아니면 실패.
+jcheck() { [ "$(jq -r "$3" "$2" 2>&1)" = true ] || fail "$1" "$4"; }
+# run_of <JSON 파일> <잡> <단계 name>: 그 단계의 run 스크립트를 파일로 꺼내고 경로를 찍는다.
+run_of() {
+  f="$T/run-$2-$(printf '%s' "$3" | cksum | cut -d' ' -f1).sh"
+  jq -r --arg j "$2" --arg s "$3" '.jobs[$j].steps[] | select(.name == $s) | .run' "$1" > "$f"
+  [ -s "$f" ] || fail run-of "$2 잡에 '$3' 단계가 없음"
+  echo "$f"
+}
+# brun <스크립트>: GitHub 기본 셸처럼 bash -e 로 돌리고 출력과 종료 코드를 out, code 에 둔다.
+brun() { out=$(bash -e "$1" 2>&1); code=$?; }
+
+# 가짜 docker: -v <경로>:/src 의 경로가 $RUNNER_TEMP/base 이면 FAKE_BASE_*, 아니면 FAKE_HEAD_* 를 낸다.
+FB="$T/fakebin"
+mkdir -p "$FB"
+cat > "$FB/docker" <<'EOF'
+#!/bin/sh
+echo "docker $*" >> "${FAKE_LOG:-/dev/null}"
+src=
+prev=
+for a in "$@"; do
+  [ "$prev" = -v ] && src=${a%%:*}
+  prev=$a
+done
+if [ "$src" = "$RUNNER_TEMP/base" ]; then out=${FAKE_BASE_OUT:-} code=${FAKE_BASE_CODE:-0}; else out=${FAKE_HEAD_OUT:-} code=${FAKE_HEAD_CODE:-0}; fi
+[ -n "$out" ] && printf '%s\n' "$out"
+exit "$code"
+EOF
+chmod +x "$FB/docker"
+# vulns <패키지 id>...: osv-scanner JSON 결과를 만든다(예: vulns "lodash X" "lodash Y").
+vulns() {
+  for v in "$@"; do printf '%s\n' "$v"; done | jq -Rn '{results: [{packages: [inputs | split(" ") | {package: {name: .[0]}, vulnerabilities: [{id: .[1]}]}]}]}' -c
+}
+
+# mk_merge_ref <폴더> <PR이 바꿀 파일>: base 커밋 위에 PR 커밋을 만들고, GitHub의 PR 머지 ref처럼
+# HEAD^1 = base, HEAD^2 = PR 인 머지 커밋을 체크아웃해 둔다.
+mk_merge_ref() {
+  git init -q -b master "$1"
+  (
+    cd "$1" || exit 1
+    echo a > a.txt && git add a.txt && git commit -q -m base
+    git checkout -q -b pr
+    mkdir -p "$(dirname "$2")" && echo x > "$2" && git add "$2" && git commit -q -m pr
+    git checkout -q --detach master
+    git merge -q --no-ff pr -m merge-ref
+  )
+}
+
+# ---- ci-pr: PR 관문 템플릿 ----
+P="$C/pr.yml"
+if [ ! -f "$P" ]; then
+  fail ci-pr "$P 없음"
+elif [ "$HAVE_YAML" = 1 ]; then
+  PJ="$T/pr.json"
+  y2j "$P" > "$PJ" || fail ci-pr "YAML을 읽지 못함"
+  jcheck ci-pr "$PJ" '.permissions == {"contents": "read"}' "최상단 permissions 가 contents: read 하나가 아님"
+  jcheck ci-pr "$PJ" '[.jobs[] | select(has("permissions"))] | length == 0' "잡 단위 permissions 가 있음"
+  jcheck ci-pr "$PJ" '(.on | keys) == ["pull_request", "push"]' "트리거가 pull_request·push 가 아님"
+  jcheck ci-pr "$PJ" '(.on.pull_request // {}) | (has("paths") or has("paths-ignore") or has("branches")) | not' "pull_request 에 경로·브랜치 필터가 있음"
+  jcheck ci-pr "$PJ" '.on.push.branches == ["<기본 브랜치>"]' "push.branches 가 자리 표시 하나가 아님"
+  jcheck ci-pr "$PJ" '.concurrency | has("cancel-in-progress")' "concurrency.cancel-in-progress 없음"
+  jcheck ci-pr "$PJ" '[.jobs[] | select(has("timeout-minutes") | not)] | length == 0' "timeout-minutes 가 없는 잡이 있음"
+  jcheck ci-pr "$PJ" '.jobs["ci-ok"].name == "ci-ok" and .jobs["ci-ok"].if == "always()"' "ci-ok 의 name 이나 if: always() 가 다름"
+  jcheck ci-pr "$PJ" '(.jobs["ci-ok"].needs | sort) == ([.jobs | keys[] | select(. != "ci-ok")] | sort)' "ci-ok 의 needs 가 다른 잡 전부가 아님"
+  jcheck ci-pr "$PJ" '.jobs.block | has("if") | not' "자리 표시 block 잡에 if 가 있음(채우지 않아도 건너뛸 수 있음)"
+
+  # ci-ok: 모든 결과가 success·skipped 일 때만 통과한다.
+  R=$(run_of "$PJ" ci-ok '관문 잡의 결과를 확인한다')
+  NEEDS='{"a":{"result":"success","outputs":{}},"b":{"result":"skipped","outputs":{}}}' brun "$R"
+  [ "$code" -eq 0 ] || fail ci-pr-ok "success·skipped 인데 실패: $out"
+  NEEDS='{"changes":{"result":"failure","outputs":{}},"block":{"result":"skipped","outputs":{}}}' brun "$R"
+  [ "$code" -ne 0 ] || fail ci-pr-ok "앞 잡 failure·뒤 잡 skipped 인데 통과"
+  printf '%s\n' "$out" | grep -qF changes || fail ci-pr-ok "실패한 잡 이름을 찍지 않음: $out"
+  NEEDS='{"a":{"result":"cancelled","outputs":{}}}' brun "$R"
+  [ "$code" -ne 0 ] || fail ci-pr-ok "cancelled 인데 통과"
+  NEEDS='{"a":{"result":"neutral","outputs":{}}}' brun "$R"
+  [ "$code" -ne 0 ] || fail ci-pr-ok "알 수 없는 결과인데 통과"
+  NEEDS='{}' brun "$R"
+  [ "$code" -ne 0 ] || fail ci-pr-ok "잡이 하나도 없는데 통과"
+
+  # changes: PR이 바꾼 파일로 출력을 정한다. push 이거나 .github/ 가 바뀌면 모두 true.
+  R=$(run_of "$PJ" changes '바뀐 경로로 돌 잡을 정한다')
+  for c in 'pubspec.lock pull_request deps=true' 'README.md pull_request deps=false' \
+           '.github/workflows/x.yml pull_request deps=true' 'README.md push deps=true'; do
+    set -- $c
+    d="$T/chg-$(printf '%s' "$1$2" | cksum | cut -d' ' -f1)"
+    mk_merge_ref "$d" "$1"
+    : > "$d.out"
+    (cd "$d" && EVENT=$2 GITHUB_OUTPUT="$d.out" bash -e "$R") > /dev/null 2>&1 || fail ci-pr-changes "$1 $2: 실패로 끝남"
+    grep -qx "$3" "$d.out" || fail ci-pr-changes "$1 $2: $3 아님($(tr '\n' ' ' < "$d.out"))"
+  done
+  d="$T/chg-linear"
+  git init -q -b master "$d" && (cd "$d" && echo a > a && git add a && git commit -q -m one)
+  (cd "$d" && EVENT=pull_request GITHUB_OUTPUT="$d.out" bash -e "$R") > /dev/null 2>&1 \
+    && fail ci-pr-changes "PR 이벤트인데 머지 커밋이 아니어도 통과함"
+
+  # rebase: PR 쪽에 base를 머지한 커밋이 있으면 실패한다.
+  R=$(run_of "$PJ" rebase 'base를 머지한 커밋이 없는지 확인한다')
+  for kind in merged linear; do
+    d="$T/rb-$kind"
+    git init -q -b master "$d"
+    (
+      cd "$d" || exit 1
+      echo a > a && git add a && git commit -q -m A
+      git checkout -q -b pr && echo p > p && git add p && git commit -q -m P
+      git checkout -q master && echo b > b && git add b && git commit -q -m B
+      git checkout -q pr
+      if [ "$kind" = merged ]; then git merge -q --no-ff master -m 'merge base'; else git rebase -q master; fi
+      git update-ref refs/remotes/origin/master master
+      git checkout -q --detach master && git merge -q --no-ff pr -m merge-ref
+    )
+    (cd "$d" && BASE_REF=master bash -e "$R") > /dev/null 2>&1
+    rc=$?
+    if [ "$kind" = merged ]; then [ "$rc" -ne 0 ] || fail ci-pr-rebase "base 머지 커밋이 있는데 통과"
+    else [ "$rc" -eq 0 ] || fail ci-pr-rebase "선형 PR인데 실패"; fi
+  done
+
+  # deps-vuln: base와 head를 각각 스캔해 head에만 있는 취약점이 있으면 실패한다.
+  R=$(run_of "$PJ" deps-vuln '이 PR이 들여온 취약점만 막는다')
+  d="$T/dv"
+  mk_merge_ref "$d" package-lock.json
+  dv() {  # dv <base 결과> <head 결과> <head 종료 코드>
+    rm -rf "$T/rt" && mkdir -p "$T/rt"
+    (cd "$d" && git worktree prune && PATH="$FB:$PATH" RUNNER_TEMP="$T/rt" FAKE_BASE_OUT=$1 FAKE_HEAD_OUT=$2 FAKE_HEAD_CODE=$3 \
+      bash -e "$R" 2>&1)
+  }
+  out=$(dv "$(vulns 'lodash X')" "$(vulns 'lodash X' 'lodash Y')" 1); code=$?
+  [ "$code" -ne 0 ] || fail ci-pr-deps "새 취약점이 있는데 통과"
+  printf '%s\n' "$out" | grep -qF 'lodash Y' || fail ci-pr-deps "새 취약점을 찍지 않음: $out"
+  printf '%s\n' "$out" | grep -qF 'lodash X' && fail ci-pr-deps "원래 있던 취약점까지 찍음: $out"
+  out=$(dv "$(vulns 'lodash X')" "$(vulns 'lodash X')" 1); code=$?
+  [ "$code" -eq 0 ] || fail ci-pr-deps "원래 있던 취약점만 있는데 실패: $out"
+  out=$(dv "$(vulns 'lodash X')" '' 128); code=$?
+  [ "$code" -eq 0 ] || fail ci-pr-deps "head에 패키지가 없을 때(128) 실패: $out"
+  out=$(dv "$(vulns 'lodash X')" '' 127); code=$?
+  [ "$code" -ne 0 ] || fail ci-pr-deps "스캐너 오류(127)인데 통과"
+
+  # block: 채우지 않은 자리 표시는 실패한다.
+  R=$(run_of "$PJ" block '블록 잡을 채운다')
+  brun "$R"
+  [ "$code" -ne 0 ] || fail ci-pr "자리 표시 block 잡이 성공함"
+fi
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1

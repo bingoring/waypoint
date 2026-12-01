@@ -377,6 +377,22 @@ has inspection-evidence "$P/templates/stage-template.md" '## 독립 리뷰'
 has inspection-evidence "$P/skills/review-gate/SKILL.md" '「독립 리뷰」'
 has inspection-evidence "$P/skills/review-gate/SKILL.md" '반박한 항목마다 근거를 한 줄'
 
+# ci-*: CI 표준(설계 2026-12-01-ci-standard-design.md 5.3·5.8절)의 템플릿과 스킬. 동작 검사는 tests/ci-templates.test.sh 에 있다.
+CIT="$P/templates/ci"
+CI_HEAD='# waypoint-ci: 블록=<목록> 단계=<초기|성장|성숙> 판정=<YYYY-MM-DD> 근거=<한 줄>'
+# code_lines <파일>: 주석 줄을 뺀 줄.
+code_lines() { grep -vE '^[[:space:]]*#' "$1"; }
+PRY="$CIT/pr.yml"
+if [ -f "$PRY" ]; then
+  [ "$(head -n 1 "$PRY")" = "$CI_HEAD" ] || fail ci-pr "첫 줄이 머리 주석 형식이 아님: $(head -n 1 "$PRY")"
+  code_lines "$PRY" | grep -qE 'pull_request_target|workflow_run' && fail ci-pr "pull_request_target 이나 workflow_run 을 씀"
+  code_lines "$PRY" | grep -qE '^[[:space:]]+(paths|paths-ignore):' && fail ci-pr "워크플로 단위 경로 필터가 있음"
+  has ci-pr "$PRY" 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+  grep -qF 'actions/checkout@v' "$PRY" && fail ci-pr "checkout 을 SHA 가 아니라 태그로 고정함"
+else
+  fail ci-pr "$PRY 없음"
+fi
+
 # inspector-brief: 검수자 템플릿이 설계 5.3·5.4절의 대조 항목, CI 대기, 출력 형식, 판정, 읽기 전용을 담는다.
 IB="$P/templates/inspector-brief-template.md"
 for want in '{PR 번호}' '{head 커밋}' '{검토 요약}' '{스테이지 문서 경로}' \
