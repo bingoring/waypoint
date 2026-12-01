@@ -577,6 +577,20 @@ grep -A3 '^## 지출' "$AT" 2>/dev/null | grep -qF '맡김' && fail auto-templat
 # hook-version: pre-commit 훅이 작업 브랜치의 AUTO.md도 막으면서 버전 2가 되었다(자동 모드 설계 5.15절).
 grep -q '^# waypoint-hook-version: 2' "$P/githooks/pre-commit" || fail hook-version "pre-commit 훅 버전이 2가 아님"
 
+# auto-worker: 서브에이전트로 시작된 작업의 규칙(자동 모드 설계 5.6·5.15절).
+W="$P/skills/worker/SKILL.md"
+for want in '## 서브에이전트로 시작된 작업' '최종 메시지' '같은 서브에이전트' '<ID>-<짧은 설명>' '체크포인트'; do
+  has auto-worker "$W" "$want"
+done
+has auto-worker "$P/templates/worker-brief-template.md" '서브에이전트로 시작된 작업'
+has auto-worker "$ST" '기준 대조: '
+for want in '[자동] ' '[자동·맡김] ' '[자동·지출] ' '자동 생성: '; do
+  has auto-worker "$P/skills/decisions/SKILL.md" "$want"
+done
+# 실측(설계 9절): 바뀐 것 없이 끝나면 worktree가 지워지므로 보고 전에 커밋하고, 이어 받으면 위치부터 확인한다.
+gsec "$W" '## 서브에이전트로 시작된 작업' | grep -qF '커밋을 남긴' || fail auto-worker "보고 전에 커밋을 남기라는 문장이 없음"
+gsec "$W" '## 서브에이전트로 시작된 작업' | grep -qF 'git rev-parse --git-common-dir' || fail auto-worker "이어 받을 때 작업 위치 확인이 없음"
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
