@@ -5,7 +5,7 @@
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT" || exit 1
 P=plugin
-SKILLS="start stage build-spec review-gate decisions git worker mediator auto"
+SKILLS="start stage build-spec review-gate decisions git worker mediator auto auto-config"
 GUARD='docs/waypoint/STATUS.md`가 있는 레포에서만 적용한다'
 fails=0
 
@@ -632,6 +632,17 @@ for want in '## 자동 모드에서 달라지는 중재자 규칙' '--match-head
 done
 has auto-skill "$A" '.git/info/exclude'
 grep -qF 'run_in_background' "$A" 2>/dev/null && fail auto-skill "auto 스킬이 Agent의 run_in_background에 기댐(실측: 인자가 없음)"
+
+# auto-config-skill: 기준·예산 보기와 고치기, 「맡김」 결정 고정(자동 모드 설계 5.1·5.10절).
+AC="$P/skills/auto-config/SKILL.md"
+for want in 'docs/waypoint/AUTO.md' '~/.claude/waypoint/auto.md' '[자동·맡김]' '[자동] ' '기준으로 고정' \
+  'AskUserQuestion' '기본 브랜치' '머지가 곧 배포'; do
+  has auto-config-skill "$AC" "$want"
+done
+head -n 4 "$AC" 2>/dev/null | grep -F 'description:' | grep -qF '/waypoint:auto-config' || fail auto-config-skill "description에 /waypoint:auto-config가 없음"
+# 지출 항목에는 맡김을 두지 않고, 자동 진행 중인 중재자가 아니라 오너의 말로만 고친다.
+has auto-config-skill "$AC" '지출'
+has auto-config-skill "$AC" '자동 머지: '
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
