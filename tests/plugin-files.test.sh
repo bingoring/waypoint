@@ -216,7 +216,28 @@ grep -qF '첫 스테이지(1-1)를 시작한다' "$I" && fail init-new "옛 마�
 has review-fixes "$I" '메인 체크아웃의 기본 브랜치에서'
 has review-fixes "$G" '`<메인>/.githooks/pre-commit`'
 grep -qF 'HUMAN_APPROVED`로 변경' "$P/templates/gate-template.md" && fail review-fixes "gate-template에 옛 HUMAN_APPROVED 안내가 남아 있음"
-has review-fixes "$ST" 'R-1)의 결과가 승인된 뒤에 시작한다'
+
+# >>> stage-dependency (2026-12-01 설계) >>>
+# stage-dependency: stage 스킬의 「시작 조건」 한 곳에 줄기 기준 시작 조건이 있다(설계 5.1~5.6절).
+for want in '## 시작 조건' 'core-rules의 「앞 스테이지」' '**선행 스테이지:**' '「본줄기」' '본줄기에서 가장 가까운 위 줄' \
+  '**계획 승인:**' '**줄기를 넘는 의존:**' '`<ID> 계획`' '`오너 할 일 · 2-10 계획`' '그 줄이 시작될 때까지 지우지 않는다' \
+  '표에 없는 ID' '**리뷰 게이트 예외:**' '같은 줄기이거나 본줄기인 줄의 결과가 모두 승인된 뒤에 시작한다' \
+  '위쪽의 모든 `🔍` 줄' '리뷰 게이트 줄을 먼저 더한다' '**줄기 정하기:**' '기본값으로 쓰지 않는다' \
+  '기존 줄기(본줄기 포함)만' '**찾는 순서:**'; do
+  has stage-dependency "$ST" "$want"
+done
+grep -qF 'Operations의 첫 스테이지는' "$ST" && fail stage-dependency "옛 리뷰 게이트 예외(Operations의 첫 스테이지)가 남아 있음"
+grep -rqF '다음 스테이지로 넘어가는 조건' "$P/skills" "$P/templates" README.md && fail stage-dependency "옛 이름 「다음 스테이지로 넘어가는 조건」이 남아 있음"
+# stage-dependency-format: 형식 검사(status-check.sh)가 「기다림」의 `<ID> 계획`을 받아들인다(설계 3절: 훅을 고치지 않는다).
+SD=$(mktemp -d)
+sed -e 's/{Project Name}/x/' -e 's/^| 1-2 | Domain Model | PENDING | | | | |$/| 1-2 | Domain Model | PENDING | | | 오너 할 일 · 1-1 계획 | |/' \
+  "$P/templates/STATUS.template.md" > "$SD/STATUS.md"
+printf '%s\n' '- [ ] 도메인 자료 전달 (막음: 1-2)' >> "$SD/STATUS.md"
+grep -qF '오너 할 일 · 1-1 계획' "$SD/STATUS.md" || fail stage-dependency-format "시험용 STATUS를 만들지 못함(테스트 오류)"
+: > "$SD/ids"
+out=$(sh "$SC" "$SD/STATUS.md" "$SD/ids" 2>&1) || fail stage-dependency-format "$out"
+rm -rf "$SD"
+# <<< stage-dependency <<<
 
 # worker-skill: 작업 세션 스킬에 3단계의 보고·질문·머지 준비 형식과 금지 규칙이 있다(설계 5.2·5.4·5.5·5.11절).
 W="$P/skills/worker/SKILL.md"
