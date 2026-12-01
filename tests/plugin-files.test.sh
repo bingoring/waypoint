@@ -464,6 +464,16 @@ has auto-review "$IB" 'AUTO.md'
 # 대조 4는 PR이 바꿀 수 있는 head가 아니라 기본 브랜치의 AUTO.md를 읽는다(공유 문서는 기본 브랜치가 원본).
 grep -F 'AUTO.md' "$IB" 2>/dev/null | grep -qF 'ref={기본 브랜치}' || fail auto-review "대조 4가 기본 브랜치의 AUTO.md를 읽지 않음"
 
+# auto-links: git·mediator가 자동 모드 예외를 담고 waypoint:auto를 가리킨다(자동 모드 설계 5.15절).
+G="$P/skills/git/SKILL.md"
+has auto-links "$G" 'docs/waypoint/AUTO.md'
+has auto-links "$G" '자동 모드에서는'
+has auto-links "$M" '`waypoint:auto`'
+has auto-links "$M" '자동 승인의 관문'
+gsec "$G" '### 중재자의 머지' | grep -qF '자동 모드에서는' || fail auto-links "git 「중재자의 머지」에 자동 모드 예외가 없음"
+gsec "$G" '### pre-commit 검사' | grep -qF 'AUTO.md' || fail auto-links "git 「pre-commit 검사」에 AUTO.md가 없음"
+gsec "$M" '### 결과 검수' | grep -qF '자동 승인의 관문' || fail auto-links "mediator 「결과 검수」에 자동 모드 예외가 없음"
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
