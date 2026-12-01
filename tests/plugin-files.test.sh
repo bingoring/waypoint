@@ -5,7 +5,7 @@
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT" || exit 1
 P=plugin
-SKILLS="start stage build-spec review-gate decisions git worker mediator"
+SKILLS="start stage build-spec review-gate decisions git worker mediator auto"
 GUARD='docs/waypoint/STATUS.md`가 있는 레포에서만 적용한다'
 fails=0
 
@@ -609,6 +609,29 @@ has auto-links "$M" '자동 승인의 관문'
 gsec "$G" '### 중재자의 머지' | grep -qF '자동 모드에서는' || fail auto-links "git 「중재자의 머지」에 자동 모드 예외가 없음"
 gsec "$G" '### pre-commit 검사' | grep -qF 'AUTO.md' || fail auto-links "git 「pre-commit 검사」에 AUTO.md가 없음"
 gsec "$M" '### 결과 검수' | grep -qF '자동 승인의 관문' || fail auto-links "mediator 「결과 검수」에 자동 모드 예외가 없음"
+
+# auto-skill: 자동 진행 본체(자동 모드 설계 5.1~5.13·5.15절).
+A="$P/skills/auto/SKILL.md"
+for want in '## 시작' '## 처음 묻기' '## 한 바퀴' '## 작업 서브에이전트' '## 오너 대신 승인' '## 대기열' \
+  '## 새 스테이지' '## 기록' '## 예산과 멈춤' '## 복귀 보고' '## 상태 파일' \
+  'AUTO.template.md' 'auto-budget.template.md' '~/.claude/waypoint/auto.md' '.git/waypoint/auto-state.md' \
+  'get_usage' 'TaskStop' '95%' 'isolation: "worktree"' 'SendMessage' '전부 맡김' 'AskUserQuestion' \
+  '바로 승인 가능' 'gh pr diff --name-only' '.github/workflows' '.claude/' 'CLAUDE.md' '마이그레이션' \
+  '오너 할 일' '대기열이 5건' '두 번' '2-<n>' '⚠️' '3개' 'design-reviewer-brief-template.md' \
+  '머지가 곧 배포' '새 head' '자동 승인 (head' '멈춤' '검토 대기 상한' '레포마다'; do
+  has auto-skill "$A" "$want"
+done
+# 영역 감지 근거와 수준 설명 표
+for want in '화면 코드' '콘텐츠 디렉터리' '서버·배포 설정' '| 기본 |' '| 높음 |' '| 최상 |'; do has auto-skill "$A" "$want"; done
+head -n 4 "$A" 2>/dev/null | grep -F 'description:' | grep -F '/waypoint:auto' | grep -qF '멈춤' || fail auto-skill "description에 /waypoint:auto와 멈춤이 없음"
+# 덮는 중재자 규칙을 한곳에 모은다(조언 8), 검수한 head만 머지한다(조언 5), 실측에 따른 worktree 확인과 깨우기(설계 9절).
+for want in '## 자동 모드에서 달라지는 중재자 규칙' '--match-head-commit' '{자동 모드}' 'worktreePath' 'git worktree list' \
+  'ScheduleWakeup' '/loop /waypoint:auto 이어서' 'stop: true' '서브에이전트로 시작된 작업' \
+  '- 상태: ' '- 시작: ' '- 시작 사용량: ' '- 새 스테이지 수: ' '## 작업' '## 횟수' '<ID> | <서브에이전트 id> | <단계>'; do
+  has auto-skill "$A" "$want"
+done
+has auto-skill "$A" '.git/info/exclude'
+grep -qF 'run_in_background' "$A" 2>/dev/null && fail auto-skill "auto 스킬이 Agent의 run_in_background에 기댐(실측: 인자가 없음)"
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
