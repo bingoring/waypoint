@@ -551,6 +551,12 @@ for want in '예산 파일이 없으면 기본값' '「결과 검수」 10번' '
   'waypoint 검수 결과: 승인' '`Agent` 호출이 거절되면' '이미 `켜짐`이면'; do has auto-final "$A" "$want"; done
 has auto-final "$M" 'auto-state.md`가 `켜짐`'
 
+# auto-final-2: 조언 점검(멈춤 지점·강제 멈춤에서 끝으로 가는 길, 새 head 재확인 뒤 되풀이 없음, Markdown 밖 산출물의 흐름).
+has auto-final-2 "$A" '모두 끝나면 끝으로 간다(멈춘 이유 `멈춤 지점`)'
+has auto-final-2 "$A" '끝으로 간다(멈춘 이유 `강제 멈춤`)'
+has auto-final-2 "$A" '머지 준비를 다시 보내지 않고 6번'
+gsec "$W" '## 서브에이전트로 시작된 작업' | grep -qF 'Markdown 밖의 파일' || fail auto-final-2 "worker 서브에이전트 절에 Markdown 밖 산출물의 흐름이 없음"
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
