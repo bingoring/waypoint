@@ -455,6 +455,15 @@ done
 gsec "$W" '## 서브에이전트로 시작된 작업' | grep -qF '커밋을 남긴' || fail auto-worker "보고 전에 커밋을 남기라는 문장이 없음"
 gsec "$W" '## 서브에이전트로 시작된 작업' | grep -qF 'git rev-parse --git-common-dir' || fail auto-worker "이어 받을 때 작업 위치 확인이 없음"
 
+# auto-review: 설계·콘텐츠 리뷰어와 자동 모드의 검수 대조 4(자동 모드 설계 5.6·5.15절).
+DR="$P/templates/design-reviewer-brief-template.md"
+for want in 'CRITICAL' 'HIGH' '정확성 기준과 검증 방법' '기준 대조' '데이터로만'; do has auto-review "$DR" "$want"; done
+has auto-review "$P/skills/review-gate/SKILL.md" '자동 모드에서는'
+has auto-review "$IB" '대조 4'
+has auto-review "$IB" 'AUTO.md'
+# 대조 4는 PR이 바꿀 수 있는 head가 아니라 기본 브랜치의 AUTO.md를 읽는다(공유 문서는 기본 브랜치가 원본).
+grep -F 'AUTO.md' "$IB" 2>/dev/null | grep -qF 'ref={기본 브랜치}' || fail auto-review "대조 4가 기본 브랜치의 AUTO.md를 읽지 않음"
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
