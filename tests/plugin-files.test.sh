@@ -196,7 +196,7 @@ has core-rules-new "$CR" '스테이지 상태의 원본은 메인 체크아웃'
 has core-rules-new "$CR" '메인 체크아웃은 기본 브랜치에 둔다'
 grep -qF '`HUMAN_APPROVED` 없이는' "$CR" && fail core-rules-new "옛 HUMAN_APPROVED 규칙이 남아 있음"
 n=$(wc -l < "$CR" | tr -d ' ')
-[ "$n" -le 20 ] || fail core-rules-new "$n 줄 (20 초과: 2단계 19줄 + 3단계 한 줄)"
+[ "$n" -le 21 ] || fail core-rules-new "$n 줄 (21 초과: 2단계 19줄 + 3단계 한 줄 + 자동 모드 한 줄)"
 
 # start-new: start 스킬이 세션 시작 요약과 PR 상태 확인으로 시작하고, 옛 「PENDING인 가장 앞 스테이지」 절차가 없다.
 has start-new "$S0" '`gh pr view`'
@@ -507,6 +507,12 @@ head -n 4 "$AC" 2>/dev/null | grep -F 'description:' | grep -qF '/waypoint:auto-
 # 지출 항목에는 맡김을 두지 않고, 자동 진행 중인 중재자가 아니라 오너의 말로만 고친다.
 has auto-config-skill "$AC" '지출'
 has auto-config-skill "$AC" '자동 머지: '
+
+# auto-core: core-rules와 README가 자동 모드를 안내한다.
+has auto-core "$P/core-rules.md" '`waypoint:auto`'
+has auto-core README.md '/waypoint:auto'
+has auto-core README.md '/waypoint:auto-config'
+has auto-core README.md '`waypoint:auto-config`'
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
