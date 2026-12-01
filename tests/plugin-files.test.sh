@@ -405,6 +405,52 @@ has ci-periodic "$CIT/periodic.yml" '관문이 아니다'
 has ci-guard "$CIT/release-guard.yml" 'checks: read'
 has ci-guard "$CIT/release-guard.yml" 'needs: guard'
 
+# ci-skill: waypoint:ci 스킬의 절, 템플릿 경로, 약속의 핵심 문장.
+CS="$P/skills/ci/SKILL.md"
+if [ -f "$CS" ]; then
+  has ci-skill "$CS" 'name: ci'
+  has ci-skill "$CS" "$GUARD"
+  for sec in '언제 쓰는가' '약속' '검사 명령' '블록 감지' '단계 판정' '조합 절차' 'PR 두 개' '시간 예산' \
+    '기본 브랜치 검사 상태' '배포 트리거' '결과 기록'; do
+    grep -qx "## $sec" "$CS" || fail ci-skill "절 '## $sec' 없음"
+  done
+  for want in '${CLAUDE_PLUGIN_ROOT}/templates/ci/pr.yml' '${CLAUDE_PLUGIN_ROOT}/templates/ci/periodic.yml' \
+    '${CLAUDE_PLUGIN_ROOT}/templates/ci/release-guard.yml' '${CLAUDE_PLUGIN_ROOT}/templates/ci/check.sh' \
+    '${CLAUDE_PLUGIN_ROOT}/skills/ci/blocks.md' '${CLAUDE_PLUGIN_ROOT}/skills/ci/sources.md' \
+    'chmod +x scripts/check' '--event push' '이슈로만' 'ci-ok' 'if: always()' '15분' "$CI_HEAD"; do
+    has ci-skill "$CS" "$want"
+  done
+  # ci-head-example: 채운 머리 주석 예가 있고 모두 형식에 맞는다(자리 표시 <…> 가 든 형식 줄은 뺀다).
+  ex=$(grep -oE '# waypoint-ci: [^`]+' "$CS" | grep -v '<')
+  [ -n "$ex" ] || fail ci-head-example "채운 머리 주석 예가 없음"
+  printf '%s\n' "$ex" | grep -vE '^# waypoint-ci: 블록=(없음|[a-z]+(,[a-z]+)*) 단계=(초기|성장|성숙) 판정=[0-9]{4}-[0-9]{2}-[0-9]{2} 근거=.+$' \
+    | grep . && fail ci-head-example "형식에 맞지 않는 머리 주석 예가 있음"
+else
+  fail ci-skill "$CS 없음"
+fi
+# ci-blocks: 블록 표에 블록 id 여섯, 단계 셋, 근거 없음 표시가 있다.
+CB="$P/skills/ci/blocks.md"
+for want in '`mobile`' '`web`' '`server`' '`desktop`' '`content`' '`contract`' '초기' '성장' '성숙' '공개 근거 없음'; do
+  has ci-blocks "$CB" "$want"
+done
+# ci-sources: 템플릿에 쓴 버전과 SHA가 출처 문서에 모두 있다.
+CSRC="$P/skills/ci/sources.md"
+has ci-sources "$CSRC" '조회일'
+for v in $(grep -ohE '(# |:)v[0-9]+\.[0-9]+\.[0-9]+' "$CIT"/*.yml | sed 's/^# //; s/^://' | sort -u) \
+  $(grep -ohE '@[0-9a-f]{40}' "$CIT"/*.yml | sed 's/^@//' | sort -u); do
+  has ci-sources "$CSRC" "$v"
+done
+# ci-source-ids: 블록 표가 쓰는 근거 id가 모두 출처 문서의 표에 있다.
+for id in $(grep -oE '\b[A-Z]+(-[A-Z0-9]+)+\b' "$CB" 2>/dev/null | sort -u); do
+  has ci-source-ids "$CSRC" "| \`$id\` |"
+done
+# ci-budget-link: PR CI 상한과 검수자의 CI 대기가 같은 값(15분)이다(설계 5.3절 2). 한쪽을 바꾸면 다른 쪽도 바꾼다.
+has ci-budget-link "$P/templates/inspector-brief-template.md" '합쳐서 15분'
+has ci-budget-link "$CS" '상한은 15분'
+# stage-check-line: 검토 요약의 테스트: 줄이 scripts/check 를 안내한다.
+grep -F '`테스트: <실행한 명령> → <결과>`' "$ST" | grep -qF 'scripts/check' || fail stage-check-line "stage 의 테스트: 줄에 scripts/check 문장이 없음"
+has readme-ci README.md '| `waypoint:ci` |'
+
 # inspector-brief: 검수자 템플릿이 설계 5.3·5.4절의 대조 항목, CI 대기, 출력 형식, 판정, 읽기 전용을 담는다.
 IB="$P/templates/inspector-brief-template.md"
 for want in '{PR 번호}' '{head 커밋}' '{검토 요약}' '{스테이지 문서 경로}' \

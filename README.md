@@ -115,6 +115,7 @@ claude plugin update waypoint@waypoint
 | `waypoint:git` | 커밋·push, 스테이지 브랜치·worktree·PR, 문서 커밋, 보드 동기화를 다룰 때 |
 | `waypoint:mediator` | 데스크톱 앱에서 중재자 세션을 맡을 때(`/waypoint:mediator`) |
 | `waypoint:worker` | 중재자가 시작한 작업 세션이 처음과 compact 뒤에 읽을 때 |
+| `waypoint:ci` | CI를 만들거나 고치는 스테이지(CI 구축·보강·단계 올리기)에서 블록과 단계를 정하고 템플릿을 조합할 때 |
 
 항상 지켜야 하는 규칙은 스킬이 아니라 [`plugin/core-rules.md`](plugin/core-rules.md)에 있고, 세션마다 주입된다.
 
@@ -125,11 +126,11 @@ waypoint/
 ├── .claude-plugin/marketplace.json   # 마켓플레이스. 플러그인 하나(source: ./plugin)
 ├── plugin/                           # 플러그인 본체(설치하면 이 디렉터리만 복사된다)
 │   ├── core-rules.md                 # 항상 주입되는 핵심 규칙
-│   ├── skills/                       # waypoint:* 스킬 9개
+│   ├── skills/                       # waypoint:* 스킬 10개
 │   ├── hooks/hooks.json              # SessionStart 훅
 │   ├── scripts/                      # session-context, status-check, board-setup, board-sync
 │   ├── githooks/                     # 프로젝트에 복사하는 commit-msg, pre-commit, pre-push
-│   └── templates/                    # STATUS·스테이지·게이트·리뷰·Build Spec·CLAUDE.md 블록 템플릿
+│   └── templates/                    # STATUS·스테이지·게이트·리뷰·Build Spec·CLAUDE.md 블록·CI 템플릿
 ├── tests/                            # 플러그인 스크립트 테스트(설치 대상 아님)
 ├── docs/superpowers/                 # waypoint 자체의 설계(specs)와 구현 계획(plans)
 └── FRAMEWORK.md, _templates/, STATUS.template.md, projects/   # 옛 방식. 이전이 끝나면 지운다
