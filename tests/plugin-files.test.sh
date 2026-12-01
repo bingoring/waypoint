@@ -427,6 +427,17 @@ has inspection-final-fixes "$IB" "application/vnd.github.raw"
 has inspection-final-fixes "$IB" '.github/workflows'
 grep -qF -e 'git fetch' "$IB" 2>/dev/null && fail inspection-final-fixes "검수자 템플릿에 git fetch 가 있음(메인 체크아웃에 쓴다)"
 
+# auto-templates: 자동 진행 기준·예산 템플릿(자동 모드 설계 5.2·5.3절).
+AT="$P/templates/AUTO.template.md"; AB="$P/templates/auto-budget.template.md"
+for want in '## 기획' '## 디자인' '## 콘텐츠' '## 아키텍처·인프라' '## 품질' '## 지출' \
+  '정하는 쪽' '맡김' '기본 | 높음 | 최상' '새 스테이지' '오너 대기' '늘 오너' '월 운영비 상한'; do
+  has auto-templates "$AT" "$want"
+done
+for want in '새 작업을 시작하지 않는 지점: 주간 80% · 5시간 90%' '추가 사용량: 쓰지 않는다' '동시 작업 수: 2' '모델: 작업 opus · 검수 sonnet · 리뷰어 opus'; do
+  has auto-templates "$AB" "$want"
+done
+grep -A3 '^## 지출' "$AT" 2>/dev/null | grep -qF '맡김' && fail auto-templates "지출 절에 맡김이 있음"
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
