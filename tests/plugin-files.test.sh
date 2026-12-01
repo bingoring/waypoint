@@ -420,6 +420,14 @@ if [ -f "$CS" ]; then
     'chmod +x scripts/check' '--event push' '이슈로만' 'ci-ok' 'if: always()' '15분' "$CI_HEAD"; do
     has ci-skill "$CS" "$want"
   done
+  # ci-review-fixes: 최종 리뷰의 Important 지적(블록 조건, 경로 정규식, ci-ok 없는 PR, 관문을 약하게 하는 설정).
+  for want in "!= 'false'" 'actionlint' '매니페스트' '`ci-ok`가 보고되어야' '[skip ci]' '.gitleaksignore' 'continue-on-error'; do
+    has ci-review-fixes "$CS" "$want"
+  done
+  grep -qF "== 'true'" "$CS" && fail ci-review-fixes "스킬이 == 'true' 조건을 권함(출력이 없으면 조용히 건너뜀)"
+  grep -qF "== 'true'" "$PRY" && fail ci-review-fixes "pr.yml 이 == 'true' 조건을 씀"
+  # ci-one-place: 품질 수준 규칙은 SKILL.md 「단계 판정」에만 둔다. blocks.md 는 표만 둔다.
+  grep -qF '단계를 바꾸지 않고' "$P/skills/ci/blocks.md" && fail ci-one-place "blocks.md 가 품질 수준 규칙을 다시 적음"
   # ci-head-example: 채운 머리 주석 예가 있고 모두 형식에 맞는다(자리 표시 <…> 가 든 형식 줄은 뺀다).
   ex=$(grep -oE '# waypoint-ci: [^`]+' "$CS" | grep -v '<')
   [ -n "$ex" ] || fail ci-head-example "채운 머리 주석 예가 없음"

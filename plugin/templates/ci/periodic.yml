@@ -49,16 +49,28 @@ jobs:
 
   nightly:
     # 자리 표시. 켤 때는 if 를 github.event.schedule == '23 18 * * *' || github.event_name == 'workflow_dispatch' 로 바꾸고,
-    # 위의 야간 cron 줄을 살리고, 단계에 전체 스위트를 적는다. 실패해도 report 가 이슈로만 알린다.
+    # 위의 야간 cron 줄을 살리고, suite 단계에 전체 스위트를 적는다(준비 단계가 필요하면 suite 앞에 둔다).
+    # suite 는 continue-on-error 라서 스위트가 실패해도 잡과 워크플로는 성공으로 끝나고, 결과는 result 로 report 에 넘긴다.
     if: ${{ false }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    outputs:
+      result: ${{ steps.result.outputs.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: 전체 스위트를 돌린다
+        id: suite
+        continue-on-error: true
         run: |
-          echo "::error::이 잡은 템플릿의 자리 표시다. waypoint:ci 「조합 절차」대로 채운다."
+          echo "::error::이 단계는 템플릿의 자리 표시다. waypoint:ci 「조합 절차」대로 전체 스위트를 적는다."
           exit 1
+      - name: 스위트 결과를 넘긴다
+        id: result
+        env:
+          OUTCOME: ${{ steps.suite.outcome }}
+        run: |
+          if [ "$OUTCOME" = success ]; then result=ok; else result=failed; fi
+          echo "result=$result" >> "$GITHUB_OUTPUT"
 
   report:
     needs: [vuln-scan, nightly]
@@ -77,6 +89,7 @@ jobs:
           SCAN_JOB: ${{ needs.vuln-scan.result }}
           SCAN_RESULT: ${{ needs.vuln-scan.outputs.result }}
           NIGHTLY_JOB: ${{ needs.nightly.result }}
+          NIGHTLY_RESULT: ${{ needs.nightly.outputs.result }}
         run: |
           # notify <제목> <이유>: 같은 제목의 열린 이슈가 있으면 댓글만 달고, 없으면 새 이슈를 연다.
           notify() {
@@ -100,7 +113,12 @@ jobs:
               esac ;;
             *) notify "$scan" "스캔 잡이 끝나지 못했다($SCAN_JOB)." ;;
           esac
+          nightly='[waypoint-ci] 주기 검사: 야간 스위트'
           case $NIGHTLY_JOB in
-            success | skipped) ;;
-            *) notify '[waypoint-ci] 주기 검사: 야간 스위트' "야간 스위트가 통과하지 못했다($NIGHTLY_JOB)." ;;
+            skipped) ;;
+            success)
+              if [ "$NIGHTLY_RESULT" != ok ]; then
+                notify "$nightly" "야간 스위트가 통과하지 못했다. 실행의 suite 단계 로그를 본다."
+              fi ;;
+            *) notify "$nightly" "야간 잡이 끝나지 못했다($NIGHTLY_JOB)." ;;
           esac

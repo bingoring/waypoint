@@ -81,12 +81,15 @@ print(json.dumps(d))' "$1"
 }
 # jcheck <검사 이름> <JSON 파일> <jq 식> <설명>: 식이 true가 아니면 실패.
 jcheck() { [ "$(jq -r "$3" "$2" 2>&1)" = true ] || fail "$1" "$4"; }
-# run_of <JSON 파일> <잡> <단계 name>: 그 단계의 run 스크립트를 파일로 꺼내고 경로를 찍는다.
+# run_of <JSON 파일> <잡> <단계 name>: 그 단계의 run 스크립트를 파일로 꺼내 경로를 R 에 둔다.
+# 하위 셸에서 부르면 fail 이 사라지므로 $( ) 로 부르지 않는다. 단계가 없으면 늘 실패하는 스크립트를 둔다.
 run_of() {
-  f="$T/run-$2-$(printf '%s' "$3" | cksum | cut -d' ' -f1).sh"
-  jq -r --arg j "$2" --arg s "$3" '.jobs[$j].steps[] | select(.name == $s) | .run' "$1" > "$f"
-  [ -s "$f" ] || fail run-of "$2 잡에 '$3' 단계가 없음"
-  echo "$f"
+  R="$T/run-$2-$(printf '%s' "$3" | cksum | cut -d' ' -f1).sh"
+  jq -r --arg j "$2" --arg s "$3" '.jobs[$j].steps[] | select(.name == $s) | .run' "$1" > "$R"
+  if [ ! -s "$R" ] || [ "$(cat "$R")" = null ]; then
+    fail run-of "$2 잡에 '$3' 단계가 없음"
+    echo 'exit 99' > "$R"
+  fi
 }
 # brun <스크립트>: GitHub 기본 셸처럼 bash -e 로 돌리고 출력과 종료 코드를 out, code 에 둔다.
 brun() { out=$(bash -e "$1" 2>&1); code=$?; }
@@ -144,9 +147,11 @@ elif [ "$HAVE_YAML" = 1 ]; then
   jcheck ci-pr "$PJ" '.jobs["ci-ok"].name == "ci-ok" and .jobs["ci-ok"].if == "always()"' "ci-ok 의 name 이나 if: always() 가 다름"
   jcheck ci-pr "$PJ" '(.jobs["ci-ok"].needs | sort) == ([.jobs | keys[] | select(. != "ci-ok")] | sort)' "ci-ok 의 needs 가 다른 잡 전부가 아님"
   jcheck ci-pr "$PJ" '.jobs.block | has("if") | not' "자리 표시 block 잡에 if 가 있음(채우지 않아도 건너뛸 수 있음)"
+  # 출력 이름을 빠뜨리거나 틀리면 빈 문자열이 된다. == 'true' 조건은 그때 조용히 건너뛰므로 != 'false' 로 쓴다.
+  jcheck ci-pr "$PJ" '.jobs["deps-vuln"].if | test("outputs\\.deps != .false.")' "deps-vuln 조건이 != 'false' 가 아님(출력이 없으면 건너뜀)"
 
   # ci-ok: 모든 결과가 success·skipped 일 때만 통과한다.
-  R=$(run_of "$PJ" ci-ok '관문 잡의 결과를 확인한다')
+  run_of "$PJ" ci-ok '관문 잡의 결과를 확인한다'
   NEEDS='{"a":{"result":"success","outputs":{}},"b":{"result":"skipped","outputs":{}}}' brun "$R"
   [ "$code" -eq 0 ] || fail ci-pr-ok "success·skipped 인데 실패: $out"
   NEEDS='{"changes":{"result":"failure","outputs":{}},"block":{"result":"skipped","outputs":{}}}' brun "$R"
@@ -158,9 +163,11 @@ elif [ "$HAVE_YAML" = 1 ]; then
   [ "$code" -ne 0 ] || fail ci-pr-ok "알 수 없는 결과인데 통과"
   NEEDS='{}' brun "$R"
   [ "$code" -ne 0 ] || fail ci-pr-ok "잡이 하나도 없는데 통과"
+  NEEDS='not json' brun "$R"
+  [ "$code" -ne 0 ] || fail ci-pr-ok "needs 를 읽지 못했는데 통과"
 
   # changes: PR이 바꾼 파일로 출력을 정한다. push 이거나 .github/ 가 바뀌면 모두 true.
-  R=$(run_of "$PJ" changes '바뀐 경로로 돌 잡을 정한다')
+  run_of "$PJ" changes '바뀐 경로로 돌 잡을 정한다'
   for c in 'pubspec.lock pull_request deps=true' 'README.md pull_request deps=false' \
            '.github/workflows/x.yml pull_request deps=true' 'README.md push deps=true'; do
     set -- $c
@@ -174,9 +181,17 @@ elif [ "$HAVE_YAML" = 1 ]; then
   git init -q -b master "$d" && (cd "$d" && echo a > a && git add a && git commit -q -m one)
   (cd "$d" && EVENT=pull_request GITHUB_OUTPUT="$d.out" bash -e "$R") > /dev/null 2>&1 \
     && fail ci-pr-changes "PR 이벤트인데 머지 커밋이 아니어도 통과함"
+  # 채우는 사람이 정규식을 잘못 쓰면(괄호 누락) 「안 바뀜」이 아니라 실패로 끝나야 한다.
+  R2="$T/changes-badre.sh"
+  awk '{ print } /^emit deps / { print "emit bad '\''^(app/'\''" }' "$R" > "$R2"
+  grep -qF "emit bad" "$R2" || fail ci-pr-changes "시험용 emit 줄을 넣지 못함"
+  d="$T/chg-badre"
+  mk_merge_ref "$d" app/x.dart
+  (cd "$d" && EVENT=pull_request GITHUB_OUTPUT="$d.out" bash -e "$R2") > /dev/null 2>&1 \
+    && fail ci-pr-changes "emit 정규식 오류를 「바뀌지 않음」으로 넘김"
 
   # rebase: PR 쪽에 base를 머지한 커밋이 있으면 실패한다.
-  R=$(run_of "$PJ" rebase 'base를 머지한 커밋이 없는지 확인한다')
+  run_of "$PJ" rebase 'base를 머지한 커밋이 없는지 확인한다'
   for kind in merged linear; do
     d="$T/rb-$kind"
     git init -q -b master "$d"
@@ -197,7 +212,7 @@ elif [ "$HAVE_YAML" = 1 ]; then
   done
 
   # deps-vuln: base와 head를 각각 스캔해 head에만 있는 취약점이 있으면 실패한다.
-  R=$(run_of "$PJ" deps-vuln '이 PR이 들여온 취약점만 막는다')
+  run_of "$PJ" deps-vuln '이 PR이 들여온 취약점만 막는다'
   d="$T/dv"
   mk_merge_ref "$d" package-lock.json
   dv() {  # dv <base 결과> <head 결과> <head 종료 코드>
@@ -215,9 +230,14 @@ elif [ "$HAVE_YAML" = 1 ]; then
   [ "$code" -eq 0 ] || fail ci-pr-deps "head에 패키지가 없을 때(128) 실패: $out"
   out=$(dv "$(vulns 'lodash X')" '' 127); code=$?
   [ "$code" -ne 0 ] || fail ci-pr-deps "스캐너 오류(127)인데 통과"
+  # 결과를 읽지 못하면(JSON 아님, 형식 변경) 「새 취약점 없음」으로 넘기지 않는다.
+  out=$(dv "$(vulns 'lodash X')" "$(printf 'log line\n%s' "$(vulns 'lodash X' 'lodash Y')")" 1); code=$?
+  [ "$code" -ne 0 ] || fail ci-pr-deps "head 결과가 JSON이 아닌데 통과(pipefail 없음)"
+  out=$(dv "$(vulns 'lodash X')" '{"results":[]}' 1); code=$?
+  [ "$code" -ne 0 ] || fail ci-pr-deps "스캐너가 취약점 있음(1)인데 읽은 id가 0개여도 통과"
 
   # block: 채우지 않은 자리 표시는 실패한다.
-  R=$(run_of "$PJ" block '블록 잡을 채운다')
+  run_of "$PJ" block '블록 잡을 채운다'
   brun "$R"
   [ "$code" -ne 0 ] || fail ci-pr "자리 표시 block 잡이 성공함"
 fi
@@ -247,9 +267,19 @@ elif [ "$HAVE_YAML" = 1 ]; then
   jcheck ci-periodic "$QJ" '.jobs.report.permissions == {"contents": "read", "issues": "write"}' "report 의 permissions 가 contents: read, issues: write 가 아님"
   jcheck ci-periodic "$QJ" '[.jobs[] | select(has("timeout-minutes") | not)] | length == 0' "timeout-minutes 가 없는 잡이 있음"
   jcheck ci-periodic "$QJ" '.jobs.report.if == "always()" and (.jobs.report.needs | sort) == ["nightly", "vuln-scan"]' "report 가 always() 로 vuln-scan·nightly 뒤에 돌지 않음"
+  # nightly 를 채워도 스위트 실패가 워크플로 실패가 되지 않는다: 스위트 단계는 continue-on-error, 결과는 출력으로 넘긴다.
+  jcheck ci-periodic "$QJ" '[.jobs.nightly.steps[] | select(.id == "suite")] | length == 1 and .[0]["continue-on-error"] == true' "nightly 의 suite 단계가 continue-on-error 가 아님"
+  jcheck ci-periodic "$QJ" '.jobs.nightly.outputs.result | test("steps\\.result\\.outputs\\.result")' "nightly 가 result 출력을 내지 않음"
+  run_of "$QJ" nightly '스위트 결과를 넘긴다'
+  for c in 'success ok' 'failure failed'; do
+    set -- $c
+    : > "$T/n.out"
+    OUTCOME=$1 GITHUB_OUTPUT="$T/n.out" bash -e "$R" > /dev/null 2>&1 || fail ci-periodic-nightly "outcome $1 에서 단계가 실패함"
+    grep -qx "result=$2" "$T/n.out" || fail ci-periodic-nightly "outcome $1: result=$2 아님($(cat "$T/n.out"))"
+  done
 
   # vuln-scan: 스캐너가 무엇으로 끝나든 단계는 성공하고 result 를 낸다.
-  R=$(run_of "$QJ" vuln-scan '알려진 취약점을 스캔한다')
+  run_of "$QJ" vuln-scan '알려진 취약점을 스캔한다'
   for c in '0 ok' '1 found' '128 ok' '127 error'; do
     set -- $c
     rm -rf "$T/rt" && mkdir -p "$T/rt" && : > "$T/rt/out" && : > "$T/rt/summary"
@@ -259,11 +289,11 @@ elif [ "$HAVE_YAML" = 1 ]; then
   done
 
   # report: 같은 제목의 열린 이슈가 있으면 댓글, 없으면 새 이슈, 알릴 것이 없으면 gh 를 부르지 않는다.
-  R=$(run_of "$QJ" report '이슈로 알린다')
-  rep() {  # rep <SCAN_JOB> <SCAN_RESULT> <NIGHTLY_JOB> <열린 이슈 JSON>
+  run_of "$QJ" report '이슈로 알린다'
+  rep() {  # rep <SCAN_JOB> <SCAN_RESULT> <NIGHTLY_JOB> <열린 이슈 JSON> [NIGHTLY_RESULT]
     : > "$T/gh.log"
     PATH="$FB:$PATH" FAKE_LOG="$T/gh.log" FAKE_GH_ISSUES=$4 REPO=o/r RUN_URL=https://x/run \
-      SCAN_JOB=$1 SCAN_RESULT=$2 NIGHTLY_JOB=$3 bash -e "$R" > /dev/null 2>&1 || fail ci-periodic-report "$*: 실패로 끝남"
+      SCAN_JOB=$1 SCAN_RESULT=$2 NIGHTLY_JOB=$3 NIGHTLY_RESULT=${5:-} bash -e "$R" > /dev/null 2>&1 || fail ci-periodic-report "$*: 실패로 끝남"
   }
   VT='[waypoint-ci] 주기 검사: 취약점 스캔'
   NT='[waypoint-ci] 주기 검사: 야간 스위트'
@@ -280,7 +310,11 @@ elif [ "$HAVE_YAML" = 1 ]; then
   rep failure '' skipped '[]'
   grep -qF -- "--title $VT" "$T/gh.log" || fail ci-periodic-report "스캔 잡이 실패했는데 이슈를 만들지 않음"
   rep success ok failure '[]'
-  grep -qF -- "--title $NT" "$T/gh.log" || fail ci-periodic-report "야간 스위트가 실패했는데 이슈를 만들지 않음"
+  grep -qF -- "--title $NT" "$T/gh.log" || fail ci-periodic-report "야간 잡이 실패했는데 이슈를 만들지 않음"
+  rep success ok success '[]' failed
+  grep -qF -- "--title $NT" "$T/gh.log" || fail ci-periodic-report "야간 스위트가 실패(result=failed)했는데 이슈를 만들지 않음"
+  rep success ok success '[]' ok
+  grep -q '^gh issue' "$T/gh.log" && fail ci-periodic-report "야간 스위트가 통과했는데 gh 를 부름"
 fi
 
 # ---- ci-guard: 출시 확인 템플릿 ----
@@ -295,7 +329,7 @@ elif [ "$HAVE_YAML" = 1 ]; then
   jcheck ci-guard "$GJ" '.jobs.guard.permissions == {"contents": "read", "checks": "read"}' "guard 의 permissions 가 contents·checks read 가 아님"
   jcheck ci-guard "$GJ" '[.jobs[] | select(has("timeout-minutes") | not)] | length == 0' "timeout-minutes 가 없는 잡이 있음"
 
-  R=$(run_of "$GJ" guard '기본 브랜치에 있고 ci-ok 를 통과한 커밋인지 확인한다')
+  run_of "$GJ" guard '기본 브랜치에 있고 ci-ok 를 통과한 커밋인지 확인한다'
   d="$T/guard"
   git init -q -b master "$d"
   (

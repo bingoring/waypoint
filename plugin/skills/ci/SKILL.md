@@ -31,7 +31,7 @@ description: waypoint 레포에 CI를 만들거나 고칠 때 사용한다. CI �
 
 모든 레포의 CI는 단계와 상관없이 다음을 지킨다. 이것이 지켜져야 자동 진행 모드(`/waypoint:auto`)가 그 레포에서 자동 머지를 할 수 있다.
 
-1. **늘 도는 집계 잡.** 관문 워크플로는 `pull_request`마다 트리거되고, 워크플로 단위 `paths:`·`paths-ignore:`를 쓰지 않는다. 경로에 따라 건너뛸 잡은 변경 감지 잡의 출력과 잡별 `if`로 거른다. 집계 잡의 id와 이름은 `ci-ok`이고, `if: always()`로 돌며, 관문 잡을 모두 `needs`에 넣는다. 앞선 잡이 실패해서 뒤 잡이 건너뛰어진 경우를 놓치지 않도록 의존 사슬의 모든 잡을 넣는다. 집계 잡은 `run` 안에서 각 결과가 `success`나 `skipped`인지 단언하고, `failure`와 `cancelled`는 실패로 본다. 경로 필터로 돌지 않은 워크플로의 검사는 Pending으로 남고 `if`로 건너뛴 잡은 Success로 보고되므로, 이것이 지켜지면 검사가 하나도 없는 PR이 생기지 않는다.
+1. **늘 도는 집계 잡.** 관문 워크플로는 `pull_request`마다 트리거되고, 워크플로 단위 `paths:`·`paths-ignore:`를 쓰지 않는다. 경로에 따라 건너뛸 잡은 변경 감지 잡의 출력과 잡별 `if`로 거른다. 집계 잡의 id와 이름은 `ci-ok`이고, `if: always()`로 돌며, 관문 잡을 모두 `needs`에 넣는다. 앞선 잡이 실패해서 뒤 잡이 건너뛰어진 경우를 놓치지 않도록 의존 사슬의 모든 잡을 넣는다. 집계 잡은 `run` 안에서 각 결과가 `success`나 `skipped`인지 단언하고, `failure`와 `cancelled`는 실패로 본다. 경로 필터로 돌지 않은 워크플로의 검사는 Pending으로 남고 `if`로 건너뛴 잡은 Success로 보고되므로, 이것이 지켜지면 경로 때문에 관문이 빠진 PR은 생기지 않는다. 다만 PR head 커밋 메시지에 `[skip ci]`·`[no ci]`·`skip-checks: true`가 있거나 PR에 머지 충돌이 있으면 GitHub가 `pull_request` 워크플로를 돌리지 않는다. 그래서 관문 워크플로가 있는 레포에서는 head 커밋에 `ci-ok`가 보고되어야 통과로 본다. 다른 앱의 검사(Vercel, codecov 등)만 보고된 PR은 통과가 아니다.
 2. **PR CI 시간 예산.** 관문 워크플로가 시작해 `ci-ok`가 끝날 때까지 걸린 시간의 목표는 최근 10회 중앙값 10분 이하다. 상한은 15분이고 넘는 실행이 없어야 한다. 상한은 중재자 검수자의 CI 대기 시간(합쳐서 15분)과 같은 값이다. 한쪽을 바꾸면 다른 쪽도 바꾼다. 재는 법과 줄이는 순서는 「시간 예산」에 있다.
 3. **관문이 아닌 검사는 실패로 끝나지 않는다.** 경고만 내는 검사(정보성 정적 분석, 크기 보고 등)와 주기 검사는 주석, 잡 요약, 이슈로 알리고 성공으로 끝낸다. 검수자는 실패한 검사가 하나라도 있으면 「보류」로 판정하기 때문이다.
 4. **검사 명령.** 레포마다 고정 경로의 실행 파일 `scripts/check`를 둔다(「검사 명령」).
@@ -40,9 +40,11 @@ description: waypoint 레포에 CI를 만들거나 고칠 때 사용한다. CI �
    - 테스트를 건너뛰게 하거나 지우는 변경
    - 커버리지·크기·시간 기준값을 낮추는 변경
    - 관문 잡을 `ci-ok`의 `needs`에서 빼는 변경
+   - 관문 잡이나 그 단계에 `continue-on-error`를 다는 변경
    - `scripts/check`에서 검사를 빼는 변경
+   - 검사를 억누르는 설정을 더하거나 넓히는 변경(`.gitleaksignore`, `.gitleaks.toml`, 인라인 `gitleaks:allow`, `osv-scanner.toml`의 무시 항목)
 
-   워크플로 안의 변경은 보호 경로가 이미 막는다. 워크플로 밖의 변경(테스트 코드, 설정 파일의 기준값, `scripts/check`)은 파일 이름으로 가릴 수 없으므로, 자동 진행의 검수가 diff를 보고 판단한다.
+   워크플로 안의 변경은 보호 경로가 이미 막는다. 워크플로 밖의 변경(테스트 코드, 설정 파일의 기준값, `scripts/check`, 억제 설정)은 파일 이름으로 가릴 수 없으므로, 자동 진행의 검수가 diff를 보고 판단한다.
 
 ## 검사 명령
 
@@ -119,15 +121,15 @@ git ls-files | grep -E '(^|/)(pubspec\.yaml|package\.json|app\.json|app\.config\
 3. 관문 워크플로를 채운다.
    - 첫 줄의 머리 주석을 「결과 기록」대로 채운다. 첫 줄이 `# waypoint-ci:`인 워크플로는 레포에 하나만 둔다.
    - `push.branches`의 `<기본 브랜치>`를 레포의 기본 브랜치 이름으로 바꾼다(`on:`에는 표현식을 쓸 수 없다). 초기 단계이면서 출시 워크플로가 없으면 `push` 트리거를 지운다. 출시 확인이 태그 커밋의 `ci-ok`를 이 `push` 실행에서 찾기 때문이다.
-   - `changes` 잡에 블록마다 `emit <블록 id> '<경로 정규식>'` 줄과 `outputs` 줄을 더한다. 블록이 읽는 콘텐츠 경로와 계약 파일도 그 블록의 정규식에 넣는다.
-   - 자리 표시 `block` 잡을 지우고, `blocks.md`에서 지금 단계까지의 행대로 블록 잡을 만든다. 잡 id는 블록 id로 시작하고(예: `mobile-test`), `needs: changes`와 `if: needs.changes.outputs.<블록 id> == 'true'`를 단다. 검사는 단계로 직접 적는다. 모든 잡에 `timeout-minutes`를 두고, 의존성 캐시는 setup 액션의 cache 옵션을 켠다.
+   - `changes` 잡에 블록마다 `emit <블록 id> '<경로 정규식>'` 줄과 `outputs` 줄을 더한다. 정규식에는 블록의 소스 폴더뿐 아니라 그 블록의 매니페스트·잠금 파일·루트 도구 설정(예: 루트 `pubspec.lock`, `melos.yaml`, `analysis_options.yaml`, `package.json`, `tsconfig.json`), 블록이 읽는 콘텐츠 경로와 계약 파일도 넣는다. 좁게 잡으면 그 파일만 바꾼 PR(예: Dependabot 잠금 파일 PR)에서 블록 검사가 건너뛰어진 채 `ci-ok`가 통과하므로, 확실하지 않으면 넓게 잡는다.
+   - 자리 표시 `block` 잡을 지우고, `blocks.md`에서 지금 단계까지의 행대로 블록 잡을 만든다. 잡 id는 블록 id로 시작하고(예: `mobile-test`), `needs: changes`와 `if: needs.changes.outputs.<블록 id> != 'false'`를 단다. `outputs` 줄을 빠뜨리거나 이름을 틀리면 출력이 빈 문자열이 되는데, 이 조건은 그때 건너뛰지 않고 돈다. 검사는 단계로 직접 적는다. 모든 잡에 `timeout-minutes`를 두고, 의존성 캐시는 setup 액션의 cache 옵션을 켠다.
    - 초기 단계이면 `secrets`와 `deps-vuln` 잡을 지운다. 비공개 레포는 초기에도 `secrets`를 남겨도 된다. 초기의 의존성 취약점은 Dependabot 알림으로 대신하고, 켜는 일은 레포 설정이라 STATUS 「오너 할 일」에 올린다.
    - `ci-ok`의 `needs`를 남은 모든 잡 id로 맞춘다.
    - 성숙 단계에서는 서드파티 액션을 커밋 SHA로 고정한다(`uses: <액션>@<40자 SHA> # <버전>`). 템플릿의 `actions/checkout`은 이미 고정되어 있다.
 4. 레포 고유 검사(표준에 없는 그 레포만의 검사)는 지우거나 기준을 낮추지 않고 블록 잡이나 별도 잡으로 옮겨 `ci-ok`의 `needs`에 넣는다. 레포가 이미 표준보다 엄격한 기준을 쓰면 그대로 둔다.
 5. `blocks.md`의 「검사를 어디에 둘지」대로 무거운 검사를 머지 뒤(잡에 `if: github.event_name == 'push'`), 야간(`periodic.yml`의 `nightly`), 출시로 보낸다. 관문에서 옮긴 검사는 관문이 아니게 된다는 사실을 워크플로 주석과 스테이지 문서에 적는다.
-6. 남은 자리 표시를 찾는다: `grep -nF -e '<기본 브랜치>' -e '<목록>' -e '<블록 id>' -e '자리 표시' .github/workflows/*.yml`. `pr.yml`의 `block` 잡과 `periodic.yml`의 `nightly` 잡은 채우지 않으면 실패하도록 되어 있다. `periodic.yml`의 `nightly`를 쓰지 않으면 `if: ${{ false }}`인 채로 둔다.
-7. `scripts/check`를 로컬에서 돌린다. 워크플로 PR에서는 `gh pr checks <번호>`로 `ci-ok`가 실제로 통과하는지 보고, 「시간 예산」을 잰다.
+6. 남은 자리 표시를 찾는다: `grep -nF -e '<기본 브랜치>' -e '<목록>' -e '<블록 id>' -e '자리 표시' .github/workflows/*.yml`. `pr.yml`의 `block` 잡은 채우지 않으면 실패한다. `periodic.yml`의 `nightly`는 켠 뒤 `suite` 단계를 채우지 않으면 매번 이슈가 생긴다. 쓰지 않으면 `if: ${{ false }}`인 채로 둔다.
+7. 워크플로를 검사한다. actionlint가 있으면 `actionlint .github/workflows/*.yml`을 돌린다. `outputs`에 없는 출력 이름을 잡는다. 남은 지적이 의도한 것(꺼 둔 `nightly`의 `if: ${{ false }}`)뿐이어야 한다. `scripts/check`를 로컬에서 돌리고, 워크플로 PR에서는 `gh pr checks <번호>`로 `ci-ok`가 실제로 통과하는지 본 뒤 「시간 예산」을 잰다.
 
 ## PR 두 개
 

@@ -51,14 +51,21 @@ jobs:
             all=true
           fi
           # emit <이름> <경로 정규식(ERE)>: 바뀐 파일이 정규식에 맞거나 모두 돌릴 때 true.
+          # 정규식이 잘못되면(grep 종료 코드 2) 「안 바뀜」으로 넘기지 않고 실패한다. 모두 돌릴 때도 정규식은 검사한다.
           emit() {
-            if [ "$all" = true ] || grep -Eq -- "$2" "$changed"; then v=true; else v=false; fi
+            rc=0
+            grep -Eq -- "$2" "$changed" || rc=$?
+            if [ "$rc" -gt 1 ]; then
+              echo "::error::emit $1 의 경로 정규식이 잘못되었다: $2"
+              exit 1
+            fi
+            if [ "$all" = true ] || [ "$rc" -eq 0 ]; then v=true; else v=false; fi
             echo "$1=$v" >> "$GITHUB_OUTPUT"
             echo "$1=$v"
           }
           emit deps '(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|pubspec\.lock|go\.sum|Cargo\.lock|poetry\.lock|uv\.lock|requirements[^/]*\.txt|Package\.resolved|Gemfile\.lock)$'
-          # 블록마다 한 줄. 블록이 읽는 콘텐츠 경로도 함께 넣는다.
-          # emit mobile '^(app/|packages/|content/)'
+          # 블록마다 한 줄. 소스 폴더뿐 아니라 그 블록의 매니페스트·잠금 파일·루트 도구 설정, 블록이 읽는 콘텐츠 경로도 넣는다.
+          # emit mobile '^(app/|packages/|content/)|(^|/)(pubspec\.(yaml|lock)|melos\.yaml|analysis_options\.yaml)$'
 
   rebase:
     if: github.event_name == 'pull_request'
@@ -103,7 +110,7 @@ jobs:
     # 성장 단계부터 둔다(공통 블록). 초기 단계에서는 이 잡과 ci-ok 의 needs 항목을 지운다.
     # 잠금 파일이 바뀐 PR에서 이 PR이 들여온 취약점만 막는다. 원래 있던 취약점은 periodic.yml 의 주간 스캔이 이슈로 알린다.
     needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.deps == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.deps != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -114,7 +121,12 @@ jobs:
         run: |
           # base(HEAD^1)와 머지 결과(HEAD)를 각각 스캔해 head에만 있는 「패키지 취약점id」를 찾는다.
           # osv-scanner 종료 코드: 0 없음, 1 있음, 128 패키지 없음, 그 밖은 오류.
+          # 결과를 읽지 못하면 「새 취약점 없음」으로 넘기지 않는다: pipefail 로 jq 실패를 잡는다.
+          set -o pipefail
           git worktree add -q --detach "$RUNNER_TEMP/base" 'HEAD^1'
+          ids() {
+            jq -r '.results[]?.packages[]? | .package.name as $n | .vulnerabilities[]? | "\($n) \(.id)"' "$1" | LC_ALL=C sort -u
+          }
           scan() {
             code=0
             docker run --rm -v "$1:/src" ghcr.io/google/osv-scanner:v2.7.1 scan source -r --format json /src > "$2" || code=$?
@@ -123,9 +135,11 @@ jobs:
               128) echo '{"results":[]}' > "$2" ;;
               *) echo "::error::osv-scanner 실패(종료 코드 $code)"; exit 1 ;;
             esac
-          }
-          ids() {
-            jq -r '.results[]?.packages[]? | .package.name as $n | .vulnerabilities[]? | "\($n) \(.id)"' "$1" | LC_ALL=C sort -u
+            # 스캐너가 취약점이 있다(1)고 했는데 id를 하나도 읽지 못하면 결과 형식을 믿을 수 없다.
+            if [ "$code" -eq 1 ] && [ -z "$(ids "$2" 2>/dev/null)" ]; then
+              echo "::error::osv-scanner 가 취약점을 찾았다는데 결과에서 id를 읽지 못했다(출력 형식 확인)"
+              exit 1
+            fi
           }
           scan "$RUNNER_TEMP/base" "$RUNNER_TEMP/base.json"
           scan "$PWD" "$RUNNER_TEMP/head.json"
@@ -141,7 +155,8 @@ jobs:
 
   block:
     # 자리 표시. waypoint:ci 의 블록 표(blocks.md)대로 블록마다 잡을 두고, 잡 id는 블록 id로 시작한다(예: mobile-test).
-    # 블록 잡에는 if: needs.changes.outputs.<블록 id> == 'true' 를 달고, 의존성 캐시는 setup 액션의 cache 옵션을 켠다.
+    # 블록 잡에는 if: needs.changes.outputs.<블록 id> != 'false' 를 단다. outputs 줄을 빠뜨리거나 틀려도 건너뛰지 않고 돈다.
+    # 의존성 캐시는 setup 액션의 cache 옵션을 켠다.
     # 채운 뒤에는 이 잡을 지우고 ci-ok 의 needs 를 새 잡 id로 바꾼다.
     needs: changes
     runs-on: ubuntu-latest
