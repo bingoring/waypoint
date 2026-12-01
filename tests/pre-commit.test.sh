@@ -80,6 +80,12 @@ echo '# d' > "$T/r1/docs/waypoint/DECISIONS.md" && g -C "$T/r1" add docs/waypoin
 bad branch-decisions "$T/r1" "기본 브랜치" commit -q -m "docs: d"
 g -C "$T/r1" reset -q
 
+# branch-auto: 기능 브랜치에서 AUTO.md를 바꾸면 거부한다(자동 모드 설계 5.15절).
+echo '# a' > "$T/r1/docs/waypoint/AUTO.md" && g -C "$T/r1" add docs/waypoint/AUTO.md
+bad branch-auto "$T/r1" "기본 브랜치" commit -q -m "docs: a"
+g -C "$T/r1" reset -q
+rm -f "$T/r1/docs/waypoint/AUTO.md"
+
 # allow-var-ok / allow-var-bad: 예외 변수는 검사 1만 건너뛴다.
 g -C "$T/r1" add "$S"
 err=$(cd "$T/r1" && export WAYPOINT_ALLOW_BRANCH_STATUS=1 && h commit -q -m "docs(waypoint): 변환" 2>&1 >/dev/null); rc=$?
