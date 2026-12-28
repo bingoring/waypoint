@@ -752,6 +752,27 @@ grep -qF -e '--attach' "$W" && fail results-one-place "worker 스킬에 올리�
 in_sec results-template "$P/templates/stage-template.md" '## 체크리스트' '`(화면)`' '`(새 화면)`' '「작업 결과물」'
 in_sec results-template "$P/templates/stage-template.md" '## 검토 요약' '`화면: '
 
+# results-inspector: 검수자가 화면 사진이 빠졌는지 본다(설계 5.8절). 대조 4의 번호는 auto가 가리키므로 바꾸지 않는다.
+has results-inspector "$IB" '- 스테이지 이슈: {스테이지 이슈}'
+has results-inspector "$IB" '## 대조 4: 자동 모드의 기준'
+in_sec results-inspector "$IB" '## 대조 5: 화면 사진' '`(화면)`' '`(새 화면)`' '「바꾸기 전」' '「바꾼 뒤」' '`사진 없음: <이유>`' '`사진은 <항목> 참고`' \
+  '사진의 내용은 판단하지 않는다' 'gh issue view' 'gh pr view' '표시한 항목이 있든 없든'
+in_sec results-inspector "$IB" '## 출력 형식' '- 화면 사진: <있음 | 이유 있음: 항목 | 빠짐: 항목이나 파일 | 해당 없음>'
+grep -F '| 확인 필요 |' "$IB" | grep -qF '화면 사진이 `빠짐`' || fail results-inspector "「확인 필요」 기준에 화면 사진 빠짐이 없음"
+# results-definition: 화면 항목의 정의가 stage 스킬과 검수자 템플릿에서 같다. 한쪽을 고치면 다른 쪽도 고친다.
+for want in '화면의 생김새나 조작 방식이 달라지는' '콘텐츠만 더하거나 고치는' '보이는 것과 조작이 같은'; do
+  in_sec results-definition "$ST" '### 화면 항목' "$want"
+  in_sec results-definition "$IB" '## 대조 5: 화면 사진' "$want"
+done
+# results-mediator: 화면: 줄 전달, gh 업그레이드 할 일, 검수 입력, 잘못 올린 사진(설계 5.5~5.8절).
+in_sec results-mediator "$M" '## 검토 요청' '`화면:` 줄' '`- [ ] gh 업그레이드(brew upgrade gh): 화면 사진 첨부에 필요`'
+in_sec results-mediator "$M" '### 결과 검수' '`{스테이지 이슈}`'
+in_sec results-mediator "$M" '## 질문 처리' '잘못 올린 사진'
+grep -qF -e '--attach' "$M" && fail results-one-place "mediator 스킬에 올리는 절차(--attach)가 있음(stage 한 곳에 둔다)"
+# results-auto: 유출은 대기열로, 자동으로 머지한 화면은 복귀 보고로(설계 5.9절).
+in_sec results-auto "$A" '## 대기열' '- 올린 사진에 찍힌 개인 정보나 키의 뒤처리'
+in_sec results-auto "$A" '## 복귀 보고' '`화면:` 줄'
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
