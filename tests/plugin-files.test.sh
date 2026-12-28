@@ -723,6 +723,35 @@ has auto-stage-dependency "$ST" '자동 진행 모드에서는 `waypoint:auto`�
 has auto-stage-dependency "$A" '「기다림」에서 `오너 할 일`만 지운다'
 has auto-stage-dependency "$A" '표에 없는 ID를 가리키면 시작하지 않고 대기열에 올린다'
 
+# in_sec <이름> <파일> <절 제목> <문자열>...: 그 절(다음 제목 전까지)에 문자열이 모두 있다.
+in_sec() {
+  _n=$1; _f=$2; _h=$3; shift 3
+  for _w in "$@"; do
+    gsec "$_f" "$_h" | grep -qF -e "$_w" || fail "$_n" "$_f 의 '$_h' 에 '$_w' 없음"
+  done
+}
+
+# results-stage: 작업 결과물과 화면 사진 규칙(설계 2026-12-28-task-results-design.md 5.1~5.7절).
+in_sec results-stage "$ST" '## 작업 결과물' '한 줄' '중재자 없이'
+in_sec results-stage "$ST" '### 결과물 줄' '` → <결과물>`' '커밋 a1b2c3d' '상대 링크' '해시를 다시 맞추지 않는다'
+in_sec results-stage "$ST" '### 화면 항목' '화면의 생김새나 조작 방식이 달라지는' '콘텐츠만 더하거나 고치는' \
+  '`(화면)`' '`(새 화면)`' '`사진 없음: <이유>`' '`사진은 <항목> 참고`' '파일로 저장되는'
+in_sec results-stage "$ST" '### 사진을 찍고 올리는 때' '구현을 시작하기 전' '결과 검토를 요청하기 직전' '시작 커밋' '레포에 커밋하지 않는다'
+in_sec results-stage "$ST" '### 사진을 올리는 절차' '예제나 시험용 데이터로만' '한 장씩 열어 본다' '같은 폴더' \
+  'gh issue edit <번호> --body-file <파일> --attach' 'gh issue view <번호> --json body' '스테이지 문서의 체크리스트에 옮겨 적고' 'gh pr edit'
+in_sec results-stage "$ST" '### 사진이 없을 때' 'gh 2.99.0 이상 필요' '결과 검토 요청을 미루지 않는다'
+in_sec results-stage "$ST" '### 잘못 올린 사진' '이미 유출된 것으로' '`[<ID> 질문] 올린 사진에' '값은 적지 않고'
+in_sec results-stage "$ST" '## 검토 요약' '`화면: 사진 N장 — <스테이지 이슈 링크>`' '10줄 상한에 넣지 않는다'
+in_sec results-stage "$ST" '## 진행 기록' '「작업 결과물」'
+# results-worker: 작업 세션은 때만 알고 절차는 stage를 가리킨다.
+in_sec results-worker "$W" '## 세부 진행' '`waypoint:stage`의 「작업 결과물」' '구현을 시작하기 전'
+in_sec results-worker "$W" '## 검토 요청' '`waypoint:stage`의 「사진을 찍고 올리는 때」' '`화면:` 줄'
+in_sec results-worker "$W" '## 서브에이전트로 시작된 작업' '화면 사진을 올리는 일은 공개에 해당하지 않는다'
+grep -qF -e '--attach' "$W" && fail results-one-place "worker 스킬에 올리는 절차(--attach)가 있음(stage 한 곳에 둔다)"
+# results-template: 스테이지 문서 템플릿이 표시와 결과물 줄을 안내한다.
+in_sec results-template "$P/templates/stage-template.md" '## 체크리스트' '`(화면)`' '`(새 화면)`' '「작업 결과물」'
+in_sec results-template "$P/templates/stage-template.md" '## 검토 요약' '`화면: '
+
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
   exit 1
