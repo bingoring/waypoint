@@ -737,7 +737,7 @@ in_sec results-stage "$ST" '### 결과물 줄' '` → <결과물>`' '커밋 a1b2
 in_sec results-stage "$ST" '### 화면 항목' '화면의 생김새나 조작 방식이 달라지는' '콘텐츠만 더하거나 고치는' \
   '`(화면)`' '`(새 화면)`' '`사진 없음: <이유>`' '`사진은 <항목> 참고`' '파일로 저장되는'
 in_sec results-stage "$ST" '### 사진을 찍고 올리는 때' '구현을 시작하기 전' '결과 검토를 요청하기 직전' '시작 커밋' '레포에 커밋하지 않는다'
-in_sec results-stage "$ST" '### 사진을 올리는 절차' '예제나 시험용 데이터로만' '한 장씩 열어 본다' '같은 폴더' \
+in_sec results-stage "$ST" '### 사진을 올리는 절차' '예제나 시험용 데이터로만' '예제 값이 아닌 이름' '한 장씩 열어 본다' '같은 폴더' \
   'gh issue edit <번호> --body-file <파일> --attach' 'gh issue view <번호> --json body' '스테이지 문서의 체크리스트에 옮겨 적고' 'gh pr edit'
 in_sec results-stage "$ST" '### 사진이 없을 때' 'gh 2.99.0 이상 필요' '결과 검토 요청을 미루지 않는다'
 in_sec results-stage "$ST" '### 잘못 올린 사진' '이미 유출된 것으로' '`[<ID> 질문] 올린 사진에' '값은 적지 않고'
@@ -772,6 +772,11 @@ grep -qF -e '--attach' "$M" && fail results-one-place "mediator 스킬에 올리
 # results-auto: 유출은 대기열로, 자동으로 머지한 화면은 복귀 보고로(설계 5.9절).
 in_sec results-auto "$A" '## 대기열' '- 올린 사진에 찍힌 개인 정보나 키의 뒤처리'
 in_sec results-auto "$A" '## 복귀 보고' '`화면:` 줄'
+
+# results-docs: init과 README가 gh 버전 조건과 사진이 보이는 곳을 안내한다(설계 5.10절).
+has results-docs "$I" 'gh --version'
+has results-docs "$I" '2.99.0'
+in_sec results-docs README.md '### 보드 (선택)' '2.99.0' '화면 사진' '결과물'
 
 if [ "$fails" -gt 0 ]; then
   echo "$fails failed"
