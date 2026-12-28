@@ -128,7 +128,7 @@ PR 댓글이 검수의 상태를 기록한다. 아래에서 「판정 댓글」�
 2. **어떻게 띄우는가:**
    - head 커밋은 `gh pr view <번호> --json headRefOid`로 얻는다. 그 head에 대한 `waypoint 검수 시작:`이나 판정 댓글이 이미 있으면 띄우지 않는다.
    - 검토 요약은 head 커밋의 스테이지 문서에서 읽는다: `gh api -H 'Accept: application/vnd.github.raw' 'repos/<레포>/contents/<스테이지 문서 경로>?ref=<head 커밋>'`의 「검토 요약」 절을 그대로 넣는다.
-   - `${CLAUDE_PLUGIN_ROOT}/templates/inspector-brief-template.md`를 Read로 읽어 채운다. 평소에는 `{자동 모드}`를 `아니오`, `{늘 오너를 기다리는 일}`을 `해당 없음`으로 채운다(자동 모드의 값은 `waypoint:auto`). `{스테이지 이슈}`는 그 스테이지의 이슈 번호(`#<번호>`, 찾는 방법은 `waypoint:stage`의 「진행 기록」)이고, 보드가 없는 레포면 `없음`이다.
+   - `${CLAUDE_PLUGIN_ROOT}/templates/inspector-brief-template.md`를 Read로 읽어 채운다. 평소에는 `{자동 모드}`를 `아니오`, `{늘 오너를 기다리는 일}`을 `해당 없음`으로 채운다(자동 모드의 값은 `waypoint:auto`). `{스테이지 이슈}`는 그 스테이지의 이슈 번호(`#<번호>`, 찾는 방법은 `waypoint:stage`의 「진행 기록」)이고, 보드가 없는 레포이거나 이슈를 찾지 못하면 `없음`이다.
    - PR에 `waypoint 검수 시작: (head <커밋 7자리>) <ISO 시각>` 댓글을 남긴 뒤, `Agent` 도구로 `run_in_background: true`, 모델 `sonnet`, worktree 없이 띄운다. 끝나면 알림이 새 턴을 연다.
    - 보고 턴에서 띄울 수 없으면, 다음 오너 턴의 빠진 검수 찾기(8번)에서 띄운다. 이때는 검수가 오너 턴까지 늦어진다. 오너가 판정을 기다리지 않고 요약을 보자고 하면 바로 올린다.
 3. **판정이 오면:**
