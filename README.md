@@ -111,7 +111,9 @@ claude plugin update waypoint@waypoint
 
 보드를 붙인 레포에서는 STATUS를 기본 브랜치에 push할 때 pre-push 훅이 동기화를 시작한다. 동기화는 GitHub Project 보드의 카드와 스테이지 이슈를 STATUS에 맞춘다. 스테이지가 `MERGED`가 되면 이슈를 닫는다. 동기화는 STATUS에서 보드로 한 방향만 일어나므로 상태는 보드가 아니라 STATUS에서 바꾼다.
 
-보드에는 `gh`(토큰에 `project` 권한, `gh auth refresh -s project`)와 `jq`가 필요하다. 동기화에 실패하면 다음 세션 시작 때 알려 준다.
+스테이지 이슈의 체크리스트에서는 끝난 항목마다 결과물(커밋, 문서, 테스트 결과)을 볼 수 있다. 화면이 바뀐 항목에는 바꾸기 전과 바꾼 뒤의 화면 사진을 이슈에 직접 첨부한다. 공개 레포에서는 사진도 공개되므로 예제 데이터로만 찍고, 올리기 전에 한 장씩 확인한다. 규칙은 `waypoint:stage`의 「작업 결과물」에 있다.
+
+보드에는 `gh`(토큰에 `project` 권한, `gh auth refresh -s project`)와 `jq`가 필요하다. 화면 사진을 첨부하려면 `gh`가 2.99.0 이상이어야 한다(`brew upgrade gh`). 동기화에 실패하면 다음 세션 시작 때 알려 준다.
 
 ## 스킬
 
